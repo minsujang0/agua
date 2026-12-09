@@ -295,7 +295,12 @@ final class SessionsWidget: AppWidget {
     let summary = "Claude·Codex 아이콘에 작업 중인 세션 수를 띄우고, 호버하면 최근 6시간 세션 목록을 보여 줍니다. 줄을 누르면 그 세션으로 갑니다. 데이터는 SessionDock 기록(~/.local/state/chat-sessions)입니다."
     let symbol = "bubble.left.and.bubble.right"
 
-    static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/state/chat-sessions")
+    /// 데모·검증용으로 `defaults write <번들 ID> sessionsDir <폴더>`를 주면 그 폴더의 기록을 읽고 스캔은 돌리지 않는다
+    static var override: String? { UserDefaults.standard.string(forKey: "sessionsDir").flatMap { $0.isEmpty ? nil : $0 } }
+    static var dir: URL {
+        if let o = override { return URL(fileURLWithPath: o, isDirectory: true) }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/state/chat-sessions")
+    }
     static let reach: TimeInterval = 6 * 3600
     static let maxRows = 6
 
@@ -389,7 +394,7 @@ final class SessionsWidget: AppWidget {
     /// SessionDock이 꺼져 있으면 같은 스캐너를 직접 돌린다(45초에 한 번, 겹치지 않게).
     /// 훅이 쓰는 Claude·Codex 기록만 보고 "낡지 않았다"고 판단하면, 스캔으로만 생기는 agy 기록이 계속 묵는다.
     private func maybeRunScan(newest: Date?) {
-        guard scanProcess?.isRunning != true, Date().timeIntervalSince(lastScanRun) > 45 else { return }
+        guard Self.override == nil, scanProcess?.isRunning != true, Date().timeIntervalSince(lastScanRun) > 45 else { return }
         let dockRunning = NSWorkspace.shared.runningApplications.contains { $0.bundleURL?.lastPathComponent == "SessionDock.app" }
         guard !dockRunning else { return }
         let candidates = [
