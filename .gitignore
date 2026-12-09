@@ -1,0 +1,4 @@
+build/
+Helper/*.dylib
+.DS_Store
+build.local
