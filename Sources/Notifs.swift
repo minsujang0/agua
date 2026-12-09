@@ -751,14 +751,32 @@ enum NotifPanelHost {
     /// 창은 투명하다. 카드마다 따로 유리를 깔고, 아래(바 쪽)부터 쌓는다.
     static let size = NSSize(width: 400, height: 780)
 
+    /// 마지막으로 닫힌 패널을 닫은 클릭 번호(GlassPanel.closeClick)
+    static var closedClick: Int?
+    /// 최근 열기 요청과 판단(aguactl notifs의 panelLog). '눌렀는데 안 뜬다'를 다음에 바로 가르려고 남긴다.
+    static var log: [String] = []
+    static func note(_ s: String) {
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"
+        log.append("\(f.string(from: Date())) \(s)"); if log.count > 40 { log.removeFirst(log.count - 40) }
+    }
+
     static func toggle(from frame: CGRect, channel: String? = nil, app: String? = nil) {
         PreviewController.shared.hide()
         let st = NotifPanelState.shared
-        // 닫히는 중인 패널은 닫힌 것으로 본다. 열린 패널 밖(다른 앱 알약 등)을 누르면 바깥 클릭 감시가 먼저 닫기를 시작해서,
-        // 예전엔 아래에서 '열린 패널의 앱만 바꾸고' 끝났다가 닫힘이 끝나 아무것도 안 뜨는 일이 있었다.
+        // 이 요청이 마우스 클릭(탭은 mouseUp에서 불린다)이면 그 번호. mouseDown과 mouseUp은 eventNumber가 같다.
+        let ev = NSApp.currentEvent
+        let click: Int? = (ev?.type == .leftMouseUp) ? ev?.eventNumber : nil
+        let tag = "app=\(app ?? "all") ch=\(channel ?? "-") click=\(click.map(String.init) ?? "-")"
+        // 닫히는 중인 패널은 닫힌 것으로 본다. 열린 패널 밖(다른 앱 알약 등)을 누르면 바깥 클릭 감시가 먼저 닫기를 시작한다.
         if let p = panel, p.closing {
-            if app == st.app, channel == nil { return }   // 같은 알약 = 닫기 클릭
-            panel = nil                                   // 다른 알약이면 닫히는 건 두고 새로 연다
+            // 닫힘 완료 콜백이 안 와서 1초 넘게 '닫히는 중'으로 남은 패널은 치우고 새로 연다(예전엔 그 알약이 영영 안 열렸다)
+            if let t = p.closingSince, Date().timeIntervalSince(t) > 1 {
+                note("\(tag) → 멈춘 패널 치움"); p.orderOut(nil); panel = nil
+            } else if app == st.app, channel == nil, click == nil || click == p.closeClick {
+                note("\(tag) → 같은 알약 클릭이라 닫기"); return
+            } else {
+                panel = nil   // 다른 알약이거나 다른 클릭이면 닫히는 건 두고 새로 연다
+            }
         }
         if let p = panel, p.isVisible {
             // channel이 주어지면 닫지 않고 그 채널로(빈 문자열이면 개요로) 바꾼다
@@ -767,19 +785,21 @@ enum NotifPanelHost {
                 return
             }
             // 다른 앱 알약을 누르면 닫지 않고 그 앱으로 바꾼다
-            if app != st.app { st.app = app; st.selected = nil; return }
-            p.dismiss(); return
+            if app != st.app { note("\(tag) → 열린 패널을 이 앱으로"); st.app = app; st.selected = nil; return }
+            note("\(tag) → 닫기"); p.dismiss(); return
         }
-        // 방금(0.3초 안) 닫힌 게 같은 앱 패널이면 '닫기 클릭'으로 보고 다시 열지 않는다.
-        // 다른 앱 알약을 눌러 바깥 클릭으로 닫힌 거면 그 클릭으로 바로 그 앱을 연다(두 번 누르지 않게).
-        if Date().timeIntervalSince(closedAt) < 0.3, closedApp == app { return }
+        // 이 클릭이 방금 패널을 닫은 바로 그 클릭이면(닫힘 애니메이션이 mouseUp보다 먼저 끝난 경우) 다시 열지 않는다.
+        // 예전엔 '0.3초 안에 같은 앱 패널이 닫혔으면'으로 갈랐는데, 다른 곳을 눌러 닫자마자 알약을 누르면 그 클릭이 먹혔다.
+        if closedApp == app, let click, click == closedClick { note("\(tag) → 닫은 클릭이라 무시"); return }
+        if click == nil, Date().timeIntervalSince(closedAt) < 0.3, closedApp == app { note("\(tag) → 방금 닫혀 무시"); return }
+        note("\(tag) → 열기")
         st.app = app
         st.selected = (channel?.isEmpty ?? true) ? nil : channel
         let p = GlassPanel(NotifPanel(), size: size, corner: 22, bare: true)
         p.onClose = { [weak p] in
             // 이미 새 패널로 바뀌었으면 건드리지 않는다
             guard panel === p else { return }
-            closedAt = Date(); closedApp = NotifPanelState.shared.app; panel = nil
+            closedAt = Date(); closedApp = NotifPanelState.shared.app; closedClick = p?.closeClick; panel = nil
         }
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens[0]

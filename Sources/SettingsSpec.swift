@@ -462,6 +462,7 @@ enum ControlChannel {
                 reply["prior"] = NotifPrior.shared.table(nc.unreadChannels)
                 reply["mutes"] = NotifMute.shared.list.map { ["key": $0.key, "label": $0.label, "left": $0.left] }
                 reply["readSync"] = ReadSync.shared.log
+                reply["panelLog"] = NotifPanelHost.log
                 let ai = NotifSummarizer.shared
                 reply["summarizing"] = Array(ai.running)
                 reply["summaryError"] = ai.lastError ?? NSNull()

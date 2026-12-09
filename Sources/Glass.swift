@@ -348,6 +348,7 @@ final class GlassPanel: NSPanel {
     /// frame은 글래스(보이는 카드) 크기. 창은 둘레 여백만큼 크게 잡는다.
     func present(at frame: NSRect) {
         closing = false
+        closingSince = nil
         setFrame(Glass.windowFrame(for: frame), display: true)
         alphaValue = 0
         orderFrontRegardless()
@@ -369,13 +370,18 @@ final class GlassPanel: NSPanel {
                 l.add(a, forKey: "pop")
             }
         }
+        closeClick = nil
         if let g = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
+            self?.closeClick = nil
             self?.dismiss()
         }) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown], handler: { [weak self] e in
             guard let self else { return e }
             if e.type == .keyDown, e.keyCode == 53 { self.dismiss(); return nil }
-            if e.type != .keyDown, e.window !== self, !(e.window is GlassPanel) { self.dismiss() }
+            if e.type != .keyDown, e.window !== self, !(e.window is GlassPanel) {
+                if !self.closing { self.closeClick = e.eventNumber }
+                self.dismiss()
+            }
             return e
         }) { monitors.append(l) }
     }
@@ -383,12 +389,18 @@ final class GlassPanel: NSPanel {
     /// 닫히는 중(애니메이션 0.12초). 바깥 클릭 감시와 버튼 탭이 연달아 닫기를 부르면 두 번째는 무시한다.
     /// 무시하지 않으면 닫힘 애니메이션이 중간에 처음부터 다시 시작돼 덜컹인다(버튼을 눌러 닫을 때).
     private(set) var closing = false
+    /// 닫힘을 시작한 때. 닫힘 완료 콜백이 안 와서 closing이 남는 경우를 알아본다.
+    private(set) var closingSince: Date?
+    /// 이 앱 안의 클릭(바의 알약 등)으로 닫혔으면 그 mouseDown의 eventNumber. 짝이 되는 mouseUp도 같은 번호다.
+    /// 그래서 그 클릭의 탭이 '닫기 클릭'인지, 닫힌 뒤 새로 누른 클릭인지 시간 대신 번호로 가른다.
+    private(set) var closeClick: Int?
 
     func dismiss() {
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors.removeAll()
         guard isVisible, !closing else { return }
         closing = true
+        closingSince = Date()
         if let l = contentView?.layer {
             let a = CABasicAnimation(keyPath: "transform")
             a.fromValue = CATransform3DIdentity
@@ -401,6 +413,7 @@ final class GlassPanel: NSPanel {
         NSAnimationContext.runAnimationGroup({ c in c.duration = 0.14; c.timingFunction = .init(name: .easeIn); animator().alphaValue = 0
         }) { [weak self] in
             self?.closing = false
+            self?.closingSince = nil
             self?.orderOut(nil)
             self?.onClose?()
         }
