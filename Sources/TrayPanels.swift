@@ -193,8 +193,9 @@ struct BatteryPanel: View {
                 }
             }
             if let full = b.fullCapacity, let design = b.designCapacity {
-                Text("완충 용량 \(full) mAh / 처음 \(design) mAh" + (b.adapterName.map { " · \($0)" } ?? ""))
-                    .font(.system(size: 10.5)).foregroundStyle(.tertiary).lineLimit(1)
+                // 어댑터 와트는 위 칸에 있으니 여기엔 용량만 둔다(이름까지 붙이면 패널 폭을 넘어 끝이 잘린다)
+                Text("완충 용량 \(full) mAh · 새것일 때 \(design) mAh")
+                    .font(.system(size: 10.5)).foregroundStyle(.tertiary).lineLimit(1).minimumScaleFactor(0.85)
             }
         }
     }

@@ -493,7 +493,10 @@ enum ControlChannel {
             let c = MeetingClock.shared
             c.tick()
             func mj(_ m: MeetingClock.Meeting?) -> Any { m.map { ["title": $0.title, "start": $0.start.timeIntervalSince1970, "end": $0.end.timeIntervalSince1970, "link": $0.link?.absoluteString ?? ""] as [String: Any] } ?? NSNull() }
-            reply["meeting"] = ["calendar": CalendarFeed.shared.authorized, "next": mj(c.next), "current": mj(c.current)] as [String: Any]
+            reply["meeting"] = ["calendar": CalendarFeed.shared.authorized, "next": mj(c.next), "current": mj(c.current),
+                                "sources": CalendarFeed.shared.authorized ? CalendarFeed.shared.store.calendars(for: .event).map { "\($0.source.sourceType.rawValue):\($0.source.title.count)ch/\($0.title.count)ch" } : [],
+                                "upcomingToday": CalendarFeed.shared.upcoming(limit: 50).count,
+                                "next7days": CalendarFeed.shared.authorized ? CalendarFeed.shared.store.events(matching: CalendarFeed.shared.store.predicateForEvents(withStart: Date(), end: Date().addingTimeInterval(7 * 86400), calendars: nil)).count : 0] as [String: Any]
         case "waiting":
             // 대기 세션 순회: next(⌥Esc와 같다) | back(⌥⇧Esc) | list
             switch o["value"] as? String ?? "next" {
