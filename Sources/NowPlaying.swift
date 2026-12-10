@@ -61,7 +61,9 @@ final class NowPlaying: ObservableObject {
                 self.proc = nil
                 self.helperOK = false
                 self.restarts += 1
-                if self.restarts < 20 { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.start() } }
+                // 연달아 죽으면 간격을 늘리되 포기하지는 않는다(예전엔 20번 뒤 멈춰서, 그 뒤로 곡 정보가 영영 안 떴다)
+                let delay: Double = self.restarts < 20 ? 3 : 60
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.start() }
             }
         }
         do { try p.run() } catch { return }

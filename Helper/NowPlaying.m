@@ -4,6 +4,7 @@
 #import <Foundation/Foundation.h>
 #import <CommonCrypto/CommonDigest.h>
 #include <dlfcn.h>
+#include <math.h>
 
 typedef void (*GetInfoFn)(dispatch_queue_t, void (^)(NSDictionary *));
 typedef void (*GetPlayingFn)(dispatch_queue_t, void (^)(BOOL));
@@ -33,7 +34,12 @@ static void emit(void) {
                                         @"duration": @"kMRMediaRemoteNowPlayingInfoDuration",
                                         @"elapsed": @"kMRMediaRemoteNowPlayingInfoElapsedTime",
                                         @"rate": @"kMRMediaRemoteNowPlayingInfoPlaybackRate" };
-                for (NSString *k in keys) { id v = info[keys[k]]; if (v) o[k] = v; }
+                // 라이브 스트림 등은 길이·위치에 NaN·무한대를 줄 때가 있다. 그대로 JSON에 넣으면 예외로 도우미가 죽으니 뺀다.
+                for (NSString *k in keys) {
+                    id v = info[keys[k]];
+                    if ([v isKindOfClass:[NSNumber class]] && !isfinite([(NSNumber *)v doubleValue])) continue;
+                    if (v) o[k] = v;
+                }
                 id ts = info[@"kMRMediaRemoteNowPlayingInfoTimestamp"];
                 if ([ts isKindOfClass:[NSDate class]]) o[@"timestamp"] = @([(NSDate *)ts timeIntervalSince1970]);
                 NSData *art = info[@"kMRMediaRemoteNowPlayingInfoArtworkData"];
@@ -47,10 +53,13 @@ static void emit(void) {
                 NSMutableDictionary *probe = [o mutableCopy]; [probe removeObjectForKey:@"elapsed"]; [probe removeObjectForKey:@"timestamp"];
                 if (![hash isEqualToString:lastArtHash] && art.length) o[@"art"] = [art base64EncodedStringWithOptions:0];
                 lastArtHash = hash;
-                NSData *j = [NSJSONSerialization dataWithJSONObject:o options:0 error:nil];
+                if (![NSJSONSerialization isValidJSONObject:o]) return;
+                NSData *j = nil;
+                @try { j = [NSJSONSerialization dataWithJSONObject:o options:0 error:nil]; } @catch (NSException *e) { return; }
                 if (!j) return;
                 NSString *line = [[NSString alloc] initWithData:j encoding:NSUTF8StringEncoding];
-                NSData *pj = [NSJSONSerialization dataWithJSONObject:probe options:NSJSONWritingSortedKeys error:nil];
+                NSData *pj = nil;
+                @try { pj = [NSJSONSerialization dataWithJSONObject:probe options:NSJSONWritingSortedKeys error:nil]; } @catch (NSException *e) { return; }
                 NSString *probeLine = [[NSString alloc] initWithData:pj encoding:NSUTF8StringEncoding];
                 if ([probeLine isEqualToString:lastLine] && !o[@"art"]) return;
                 lastLine = probeLine;
