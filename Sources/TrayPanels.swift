@@ -228,6 +228,8 @@ struct BatteryPanel: View {
 struct ClockPanel: View {
     var close: () -> Void
     @State private var month = Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: Date()))!
+    /// 오늘 남은 일정이 없을 때 대신 보여 줄 앞으로 7일 안의 일정(패널을 열 때 한 번 뒤에서 받는다)
+    @State private var later: [EKEvent] = []
 
     static let size = NSSize(width: 340, height: 580)
 
@@ -251,15 +253,17 @@ struct ClockPanel: View {
 
             agenda.padding(.horizontal, 16).padding(.vertical, 12).glassCard(20)
         }
+        .onAppear(perform: loadLater)
         .background(Color.clear.contentShape(Rectangle()).onTapGesture { close() })
     }
 
     var agenda: some View {
         let feed = CalendarFeed.shared
-        let evs = feed.upcoming(limit: 3)
+        let today = feed.upcoming(limit: 3)
+        let evs = today.isEmpty ? later : today
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("오늘 남은 일정").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                Text(today.isEmpty && !later.isEmpty ? "다음 일정" : "오늘 남은 일정").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
                 Button { close(); CalendarFeed.openCalendarApp() } label: {
                     Text("캘린더 열기").font(.system(size: 11, weight: .medium))
@@ -271,14 +275,14 @@ struct ClockPanel: View {
                     Label("캘린더 연결", systemImage: "calendar.badge.plus").font(.system(size: 12))
                 }.buttonStyle(.plain)
             } else if evs.isEmpty {
-                Text("남은 일정이 없습니다").font(.system(size: 12)).foregroundStyle(.tertiary)
+                Text("앞으로 7일 동안 일정이 없습니다").font(.system(size: 12)).foregroundStyle(.tertiary)
             } else {
                 ForEach(evs, id: \.calendarItemIdentifier) { e in
                     HStack(spacing: 8) {
                         RoundedRectangle(cornerRadius: 1.5).fill(Color(nsColor: e.calendar?.color ?? .systemGray)).frame(width: 3, height: 26)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(e.title ?? "일정").font(.system(size: 12, weight: .medium)).lineLimit(1)
-                            Text(Self.hm.string(from: e.startDate) + " – " + Self.hm.string(from: e.endDate))
+                            Text(Self.dayLabel(e.startDate) + Self.hm.string(from: e.startDate) + " – " + Self.hm.string(from: e.endDate))
                                 .font(.system(size: 10.5)).foregroundStyle(.secondary).monospacedDigit()
                         }
                         Spacer(minLength: 0)
@@ -288,6 +292,29 @@ struct ClockPanel: View {
         }
     }
 
+    /// 오늘 일정이면 빈칸, 아니면 "내일 " · "12월 14일 (일) " 같은 날짜 머리
+    static func dayLabel(_ d: Date) -> String {
+        let cal = Calendar.current
+        if cal.isDateInToday(d) { return "" }
+        if cal.isDateInTomorrow(d) { return "내일 " }
+        return dayFmt.string(from: d) + " "
+    }
+
+    func loadLater() {
+        let feed = CalendarFeed.shared
+        guard feed.authorized else { return }
+        let store = feed.store
+        DispatchQueue.global(qos: .userInitiated).async {
+            let now = Date()
+            let pred = store.predicateForEvents(withStart: now, end: now.addingTimeInterval(7 * 86400), calendars: nil)
+            let evs = store.events(matching: pred)
+                .filter { !$0.isAllDay && $0.status != .canceled && $0.startDate > now }
+                .sorted { $0.startDate < $1.startDate }
+            DispatchQueue.main.async { later = Array(evs.prefix(3)) }
+        }
+    }
+
+    static let dayFmt: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "ko_KR"); f.dateFormat = "M월 d일 (E)"; return f }()
     static let timeFmt: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "ko_KR"); f.dateFormat = "a h:mm:ss"; return f }()
     static let longDateFmt: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "ko_KR"); f.dateFormat = "yyyy년 M월 d일 EEEE"; return f }()
     static let hm: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "ko_KR"); f.dateFormat = "a h:mm"; return f }()
