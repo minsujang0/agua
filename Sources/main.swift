@@ -755,7 +755,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.buildPanels()
             FullscreenWatcher.shared.update()
             WindowFitter.shared.fitAll()
+            // 배치 변경 알림 순간의 화면 좌표가 아직 옛 값일 때가 있다. 조금 뒤에 한 번 더 맞춘다.
+            for d in [0.6, 2.0] { DispatchQueue.main.asyncAfter(deadline: .now() + d) { self?.checkPanels() } }
         }
+        // 잠자기·화면 깨움 뒤에는 배치 변경 알림 없이 창만 옮겨져 있을 수 있다
+        for n in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.checkPanels() }
+            }
+        }
+        // 그래도 어긋난 채로 남지 않게 5초마다 확인한다(맞으면 아무것도 안 한다)
+        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.checkPanels() }
         if !AXIsProcessTrusted() {
             let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
             AXIsProcessTrustedWithOptions(opts)
@@ -763,6 +773,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if BarModel.shared.thumbnailsEnabled && !CGPreflightScreenCaptureAccess() {
             CGRequestScreenCaptureAccess()
         }
+    }
+
+    /// 바가 화면 수만큼 있고 각자 자기 화면 맨 아래에 붙어 있는지 보고, 아니면 다시 만든다.
+    /// 예: 왼쪽 모니터를 위아래로 옮긴 뒤 바가 그 모니터 가운데에 떠 있던 일(배치 변경 알림 때 좌표가 옛 값이었다).
+    func checkPanels() {
+        let screens = NSScreen.screens
+        let ok = panels.count == screens.count && zip(panels, screens).allSatisfy { p, sc in
+            let f = sc.frame
+            let want = NSRect(x: f.minX, y: f.minY, width: f.width, height: Self.barHeight)
+            return abs(p.frame.minX - want.minX) < 1 && abs(p.frame.minY - want.minY) < 1 && abs(p.frame.width - want.width) < 1
+        }
+        if ok { return }
+        NSLog("Agua: 바 위치가 화면과 어긋나 다시 배치합니다")
+        buildPanels()
+        FullscreenWatcher.shared.update()
     }
 
     func buildPanels() {
