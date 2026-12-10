@@ -409,6 +409,10 @@ enum ControlChannel {
             reply["views"] = HoverTrackView.debugDump()
         case "media":
             AppDelegate.shared.openMediaCard()
+        case "battery":
+            TrayPanelHost.toggle(.battery, fromCLI: true)
+        case "clock":
+            TrayPanelHost.toggle(.clock, fromCLI: true)
         case "status":
             // aguactl status: 진행 칩. value 사전: id, text, detail, progress, state(running|done|failed|clear), cwd
             let v = o["value"] as? [String: Any] ?? [:]

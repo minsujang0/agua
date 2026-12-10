@@ -389,13 +389,17 @@ struct BarView: View {
                     Text("\(b.percent)%")
                 }
                 .font(.system(size: 11)).padding(.horizontal, model.pillTheme ? 0 : 6)
+                .contentShape(Rectangle())
+                .onTapGesture { TrayPanelHost.toggle(.battery) }
+                .help("배터리 자세히")
             }
             VStack(alignment: .trailing, spacing: 0) {
                 Text(Self.timeFmt.string(from: model.now)).font(.system(size: 11, weight: .medium))
                 Text(Self.dateFmt.string(from: model.now)).font(.system(size: 10)).opacity(0.75)
             }
             .padding(.horizontal, model.pillTheme ? 0 : 8)
-            .onTapGesture { NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Calendar.app")) }
+            .contentShape(Rectangle())
+            .onTapGesture { TrayPanelHost.toggle(.clock) }
             // Windows의 '바탕 화면 보기'(알약 테마에서는 가장자리에 선이 덩그러니 남아 뺀다)
             if !model.pillTheme {
             Rectangle().fill(Color.white.opacity(0.0001)).frame(width: 8, height: 40)

@@ -267,7 +267,7 @@ case "waiting":
     guard r["ok"] as? Bool == true else { die("거절: \(r["error"] as? String ?? "?")") }
     var out = r; out.removeValue(forKey: "ok")
     printJSON(out)
-case "start", "switcher", "media", "agents", "preview", "settings", "ping":
+case "start", "switcher", "media", "battery", "clock", "agents", "preview", "settings", "ping":
     var body: [String: Any] = ["op": cmd]
     if ["start", "switcher", "settings", "preview"].contains(cmd), args.count >= 2 { body["value"] = args[1...].joined(separator: " ") }
     guard let r = control(body) else { die("Agua가 응답하지 않습니다(실행 중인지 확인)") }
