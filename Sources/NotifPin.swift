@@ -88,10 +88,10 @@ struct NotifPinView: View {
             header(total: nc.unread.count, more: chans.count - shown.count)
             if shown.isEmpty {
                 Text("새 알림 없음").font(.system(size: 12)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 14).padding(.vertical, 9).glassCard(16)
+                    .padding(.horizontal, 14).padding(.vertical, 9).pinCard(16)
             } else if thin {
                 VStack(spacing: 0) { ForEach(shown) { thinRow($0) } }
-                    .padding(.vertical, 4).glassCard(16)
+                    .padding(.vertical, 4).pinCard(16)
             } else {
                 ForEach(shown) { card($0) }
             }
@@ -103,7 +103,7 @@ struct NotifPinView: View {
     func header(total: Int, more: Int) -> some View {
         HStack(spacing: 10) {
             Text(total > 0 ? "알림 \(total)" : "알림").fontWeight(.semibold)
-            if more > 0 { Text("+\(more)").foregroundStyle(.secondary) }
+            if more > 0 { Text("+\(more)").foregroundStyle(.primary.opacity(0.6)) }
             Spacer(minLength: 0)
             iconButton(thin ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
                        help: thin ? "넓게" : "얇게") { NotifPinHost.setThin(!thin) }
@@ -113,12 +113,12 @@ struct NotifPinView: View {
         }
         .font(.system(size: 11.5))
         .padding(.horizontal, 12).frame(height: 28)
-        .glassCard(14)
+        .pinCard(14)
     }
 
     func iconButton(_ sym: String, help: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) { Image(systemName: sym).font(.system(size: 10.5, weight: .semibold)).frame(width: 18, height: 18).contentShape(Rectangle()) }
-            .buttonStyle(.plain).foregroundStyle(.secondary).help(help)
+            .buttonStyle(.plain).foregroundStyle(.primary.opacity(0.7)).help(help)
     }
 
     /// 보여 줄 한두 줄: 최신 AI 요약이 있으면 그것, 없으면 최근 알림
@@ -134,17 +134,17 @@ struct NotifPinView: View {
             Image(nsImage: NotifCenter.appIcon(ch.bundle)).resizable().frame(width: 28, height: 28)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(ch.name).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+                    Text(ch.name).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     if ch.items.count > 1 { CountBadge(n: ch.items.count) }
                     Spacer(minLength: 4)
-                    if let d = ch.items.first?.date { Text(NotifCard.time(d)).font(.system(size: 10.5)).foregroundStyle(.secondary) }
+                    if let d = ch.items.first?.date { Text(NotifCard.time(d)).font(.system(size: 11)).foregroundStyle(.primary.opacity(0.6)) }
                 }
-                Text(preview(ch)).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(2)
+                Text(preview(ch)).font(.system(size: 12)).foregroundStyle(.primary.opacity(0.78)).lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
-        .glassCard(18)
+        .pinCard(18)
         .contentShape(Rectangle())
         .onTapGesture { if let n = ch.items.first { nc.open(n) } }
         .contextMenu { menu(ch) }
@@ -153,7 +153,7 @@ struct NotifPinView: View {
     func thinRow(_ ch: NotifChannel) -> some View {
         HStack(spacing: 8) {
             Image(nsImage: NotifCenter.appIcon(ch.bundle)).resizable().frame(width: 16, height: 16)
-            Text(ch.name).font(.system(size: 12)).lineLimit(1)
+            Text(ch.name).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
             Spacer(minLength: 4)
             CountBadge(n: ch.items.count)
         }
@@ -176,6 +176,14 @@ private struct CountBadge: View {
     var body: some View {
         Text("\(n)").font(.system(size: 10, weight: .semibold)).monospacedDigit()
             .padding(.horizontal, 6).frame(minWidth: 18, minHeight: 16)
-            .background(Capsule().fill(Color.primary.opacity(0.1)))
+            .background(Capsule().fill(Color.primary.opacity(0.14)))
+    }
+}
+
+private extension View {
+    /// 고정 창 카드: 유리 위에 창 배경색 면을 깔아 바탕화면이 비쳐도 글씨가 또렷하게
+    func pinCard(_ corner: CGFloat) -> some View {
+        background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(Color(nsColor: .windowBackgroundColor).opacity(0.72)))
+            .glassCard(corner)
     }
 }
