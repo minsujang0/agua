@@ -42,6 +42,65 @@ enum NCPress {
         return AXUIElementPerformAction(e, kAXPressAction as CFString) == .success
     }
 
+    // MARK: 닫기(Agua에서 치우거나 읽은 알림을 알림 센터에서도 지운다)
+
+    private static let closeQueue = DispatchQueue(label: "agua.ncclose", qos: .utility)
+    static let closePrefKey = "notifSyncNC"
+    static var closeEnabled: Bool { UserDefaults.standard.object(forKey: closePrefKey) as? Bool ?? true }
+    /// 마지막 닫기 결과(검증용)
+    nonisolated(unsafe) static var lastClose = ""
+
+    /// 이 uuid들의 알림을 알림 센터에서 닫는다. 뒤에서 돌고, 이미 없는 건 건너뛴다.
+    /// 한 건짜리 항목은 '닫기' 동작을 부른다. 묶음(스택)은 '모두 지우기'를 부르면 묶음 안 다른 알림까지 지워지므로,
+    /// 펼친 뒤 안쪽 항목을 하나씩 닫는다.
+    static func close(uuids: [String], appNames: Set<String>) {
+        let want = Set(uuids.filter { !$0.isEmpty })
+        guard closeEnabled, !want.isEmpty else { return }
+        closeQueue.async {
+            guard AXIsProcessTrusted(),
+                  let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else { return }
+            let root = AXUIElementCreateApplication(nc.processIdentifier)
+            AXUIElementSetMessagingTimeout(root, 1.0)
+            var left = want, closed = 0, expanded = 0
+            func sweep() {
+                for e in alerts(root) where subrole(e) == "AXNotificationCenterAlert" {
+                    guard let id = attr(e, kAXIdentifierAttribute) as? String, left.contains(id) else { continue }
+                    if perform(e, names: ["닫기", "Close"]) { closed += 1; left.remove(id) }
+                }
+            }
+            sweep()
+            if !left.isEmpty {
+                // 남은 건 묶음 안에 있다: 그 앱의 묶음을 펼치고 다시 찾는다
+                let stacks = alerts(root).filter { e in subrole(e) == "AXNotificationCenterAlertStack" && appNames.contains { desc(e).hasPrefix($0) } }
+                for st in stacks { AXUIElementPerformAction(st, kAXPressAction as CFString); expanded += 1 }
+                if expanded > 0 { Thread.sleep(forTimeInterval: 0.4); sweep() }
+            }
+            lastClose = "want=\(want.count) closed=\(closed) expanded=\(expanded) left=\(left.count)"
+        }
+    }
+
+    /// 이름이 '…'로 시작하는 동작(현지화된 이름, 예: "Name:닫기\nTarget:…")을 부른다
+    private static func perform(_ e: AXUIElement, names: [String]) -> Bool {
+        var arr: CFArray?
+        guard AXUIElementCopyActionNames(e, &arr) == .success, let acts = arr as? [String] else { return false }
+        guard let a = acts.first(where: { act in names.contains { act.hasPrefix("Name:\($0)\n") || act == $0 } }) else { return false }
+        return AXUIElementPerformAction(e, a as CFString) == .success
+    }
+
+    /// 진단: 알림 센터 항목들의 subrole·uuid·설명·동작 이름(aguactl ncprobe)
+    static func probe() -> [[String: Any]] {
+        guard AXIsProcessTrusted(),
+              let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else { return [] }
+        let root = AXUIElementCreateApplication(nc.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 1.0)
+        return alerts(root).prefix(6).map { e in
+            var names: CFArray?
+            AXUIElementCopyActionNames(e, &names)
+            return ["subrole": subrole(e), "id": attr(e, kAXIdentifierAttribute) as? String ?? "",
+                    "desc": String(desc(e).prefix(30)), "actions": (names as? [String]) ?? []] as [String: Any]
+        }
+    }
+
     private static func attr(_ e: AXUIElement, _ k: String) -> AnyObject? {
         var v: AnyObject?
         return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil

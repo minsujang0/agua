@@ -332,7 +332,15 @@ final class NotifCenter: ObservableObject {
     func isDismissed(_ n: AppNotif) -> Bool { dismissed.contains(n.id) }
 
     /// 밀어서 치운 알림: 읽음으로 하고 패널에서 뺀다('읽은 것도'를 켜도 안 보인다)
+    /// Agua에서 치우거나 읽은 알림을 macOS 알림 센터에서도 닫는다(양쪽 맞추기)
+    func closeInNC(_ ns: [AppNotif]) {
+        let ns = ns.filter { !$0.uuid.isEmpty }
+        guard !ns.isEmpty else { return }
+        NCPress.close(uuids: ns.map(\.uuid), appNames: Set(ns.map { Self.appName($0.bundle) }))
+    }
+
     func dismiss(_ ns: [AppNotif]) {
+        closeInNC(ns)
         for ch in NotifChannel.group(ns) { NotifPrior.shared.record(.dismiss, channel: ch.key, bundle: ch.bundle) }
         for n in ns { dismissed.insert(n.id) }
         dismissed.formIntersection(Set(items.map(\.id)))   // 24시간 밖으로 나간 건 잊는다
@@ -346,6 +354,7 @@ final class NotifCenter: ObservableObject {
     /// 다른 경로(원래 앱에서 봄·에이전트 세션을 봄)로 읽은 것을 한꺼번에 읽음으로
     func markRead(ids: Set<Int64>) {
         guard !ids.isEmpty else { return }
+        closeInNC(items.filter { ids.contains($0.id) && !isRead($0) })
         var s = readIDs
         s.formUnion(ids)
         UserDefaults.standard.set(Array(s.intersection(Set(items.map(\.id)))).map { NSNumber(value: $0) }, forKey: NotifPrefs.readIDs)
@@ -353,6 +362,7 @@ final class NotifCenter: ObservableObject {
     }
 
     func markAllRead() {
+        closeInNC(unread)
         for ch in unreadChannels { NotifPrior.shared.record(.bulkRead, channel: ch.key, bundle: ch.bundle) }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: NotifPrefs.readUntil)
         UserDefaults.standard.removeObject(forKey: NotifPrefs.readIDs)
@@ -363,6 +373,7 @@ final class NotifCenter: ObservableObject {
     var unreadChannels: [NotifChannel] { NotifChannel.group(unread) }
 
     func markRead(_ ch: NotifChannel) {
+        closeInNC(ch.items.filter { !isRead($0) })
         var s = readIDs
         for n in ch.items { s.insert(n.id) }
         let keep = Set(items.map(\.id))

@@ -179,6 +179,9 @@ enum SettingsSpec {
             SettingSpec(key: NCPress.prefKey, type: .bool, category: "바", title: "알림 센터의 원래 알림으로 열기",
                         help: "알림을 누르면 알림 센터에 남아 있는 원래 알림을 대신 눌러, 앱이 원래 가던 곳(채팅방·스레드)으로 엽니다. 알림 센터에서 지워진 알림은 딥링크로 엽니다.",
                         defaultValue: true, group: "칩", enabledIf: { flag(NotifPrefs.enabled, true) }),
+            SettingSpec(key: NCPress.closePrefKey, type: .bool, category: "바", title: "알림 센터와 읽음 맞추기",
+                        help: "Agua에서 치우거나 읽음으로 한 알림(원래 앱에서 그 대화를 봐서 읽음이 된 것 포함)을 macOS 알림 센터에서도 닫습니다.",
+                        defaultValue: true, group: "칩", enabledIf: { flag(NotifPrefs.enabled, true) }),
             SettingSpec(key: NotifPrefs.model, type: .string, category: "바", title: "요약 모델",
                         help: "codex exec -m 에 넘길 모델입니다. reasoning은 low로 고정합니다. 비우면 gpt-6.2-sol.", defaultValue: "gpt-6.2-sol",
                         group: "칩", enabledIf: { flag(NotifPrefs.summarize, true) }),
@@ -405,6 +408,14 @@ enum ControlChannel {
                     NotificationCenter.default.post(name: .settingsPane, object: pane)
                 }
             }
+        case "ncprobe":
+            // 검증용: value가 "close:<uuid>[:앱 이름]"이면 그 알림을 알림 센터에서 닫는다
+            if let v = o["value"] as? String, v.hasPrefix("close:") {
+                let parts = v.dropFirst(6).split(separator: ":", maxSplits: 1).map(String.init)
+                NCPress.close(uuids: [parts[0]], appNames: parts.count > 1 ? [parts[1]] : [])
+            }
+            reply["alerts"] = NCPress.probe()
+            reply["lastClose"] = NCPress.lastClose
         case "hoverdebug":
             reply["views"] = HoverTrackView.debugDump()
         case "media":
