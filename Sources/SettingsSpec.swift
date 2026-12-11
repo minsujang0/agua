@@ -408,6 +408,18 @@ enum ControlChannel {
                     NotificationCenter.default.post(name: .settingsPane, object: pane)
                 }
             }
+        case "nccheck":
+            // 안 읽은 채널의 맨 위 알림이 알림 센터에 남아 있는지, 없으면 딥링크가 있는지
+            let nc = NotifCenter.shared
+            let tops = nc.unreadChannels.compactMap { $0.items.first }
+            let found = NCPress.allIDs(expandApps: Set(tops.map { NotifCenter.appName($0.bundle) }))
+            reply["stacks"] = found.stacks
+            reply["ncCount"] = found.ids.count
+            reply["rows"] = tops.map { n in
+                ["app": NotifCenter.appName(n.bundle), "ch": String(n.channelName.prefix(24)), "uuid": n.uuid.isEmpty ? "-" : String(n.uuid.prefix(8)),
+                 "inNC": found.ids.contains(n.uuid), "route": n.route.map { ($0.scheme ?? "") + "://" + ($0.host ?? "") } ?? "-",
+                 "age": Int(Date().timeIntervalSince(n.date) / 60)] as [String: Any]
+            }
         case "ncprobe":
             // 검증용: value가 "close:<uuid>[:앱 이름]"이면 그 알림을 알림 센터에서 닫는다
             if let v = o["value"] as? String, v.hasPrefix("close:") {
@@ -416,6 +428,7 @@ enum ControlChannel {
             }
             reply["alerts"] = NCPress.probe()
             reply["lastClose"] = NCPress.lastClose
+            reply["ncWindows"] = NCPress.lastWindows
         case "hoverdebug":
             reply["views"] = HoverTrackView.debugDump()
         case "media":

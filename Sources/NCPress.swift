@@ -49,6 +49,7 @@ enum NCPress {
     static var closeEnabled: Bool { UserDefaults.standard.object(forKey: closePrefKey) as? Bool ?? true }
     /// 마지막 닫기 결과(검증용)
     nonisolated(unsafe) static var lastClose = ""
+    nonisolated(unsafe) static var lastWindows: [String] = []
 
     /// 이 uuid들의 알림을 알림 센터에서 닫는다. 뒤에서 돌고, 이미 없는 건 건너뛴다.
     /// 한 건짜리 항목은 '닫기' 동작을 부른다. 묶음(스택)은 '모두 지우기'를 부르면 묶음 안 다른 알림까지 지워지므로,
@@ -87,12 +88,31 @@ enum NCPress {
         return AXUIElementPerformAction(e, a as CFString) == .success
     }
 
+    /// 진단: 알림 센터에 지금 있는 모든 항목 id(묶음은 펼쳐서 안쪽까지). 누르지는 않는다.
+    static func allIDs(expandApps: Set<String>) -> (ids: Set<String>, stacks: [String: Int]) {
+        guard AXIsProcessTrusted(),
+              let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else { return ([], [:]) }
+        let root = AXUIElementCreateApplication(nc.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 1.0)
+        var stacks: [String: Int] = [:]
+        for st in alerts(root) where subrole(st) == "AXNotificationCenterAlertStack" {
+            let d = desc(st)
+            guard let app = expandApps.first(where: { d.hasPrefix($0) }) else { continue }
+            stacks[app, default: 0] += 1
+            AXUIElementPerformAction(st, kAXPressAction as CFString)
+        }
+        if !stacks.isEmpty { Thread.sleep(forTimeInterval: 0.5) }
+        return (Set(alerts(root).compactMap { attr($0, kAXIdentifierAttribute) as? String }), stacks)
+    }
+
     /// 진단: 알림 센터 항목들의 subrole·uuid·설명·동작 이름(aguactl ncprobe)
     static func probe() -> [[String: Any]] {
         guard AXIsProcessTrusted(),
               let nc = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.notificationcenterui").first else { return [] }
         let root = AXUIElementCreateApplication(nc.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 1.0)
+        let ws = (attr(root, kAXWindowsAttribute) as? [AXUIElement] ?? []).map { (attr($0, kAXTitleAttribute) as? String) ?? "?" }
+        lastWindows = ws
         return alerts(root).prefix(6).map { e in
             var names: CFArray?
             AXUIElementCopyActionNames(e, &names)

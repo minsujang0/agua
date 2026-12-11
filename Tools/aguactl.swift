@@ -267,6 +267,9 @@ case "waiting":
     guard r["ok"] as? Bool == true else { die("거절: \(r["error"] as? String ?? "?")") }
     var out = r; out.removeValue(forKey: "ok")
     printJSON(out)
+case "nccheck":
+    guard var r = control(["op": "nccheck"]) else { die("Agua가 응답하지 않습니다") }
+    r.removeValue(forKey: "ok"); printJSON(r)
 case "ncprobe":
     var body: [String: Any] = ["op": "ncprobe"]; if args.count >= 2 { body["value"] = args[1] }
     guard var r = control(body) else { die("Agua가 응답하지 않습니다") }
