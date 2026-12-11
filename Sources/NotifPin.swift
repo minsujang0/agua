@@ -148,6 +148,7 @@ struct NotifPinView: View {
         .contentShape(Rectangle())
         .onTapGesture { if let n = ch.items.first { nc.open(n) } }
         .contextMenu { menu(ch) }
+        .modifier(PinDismiss(inset: 6) { nc.dismiss(ch.items) })
     }
 
     func thinRow(_ ch: NotifChannel) -> some View {
@@ -162,12 +163,42 @@ struct NotifPinView: View {
         .onTapGesture { if let n = ch.items.first { nc.open(n) } }
         .help(preview(ch))
         .contextMenu { menu(ch) }
+        .modifier(PinDismiss(inset: 8, centered: true) { nc.dismiss(ch.items) })
     }
 
     @ViewBuilder func menu(_ ch: NotifChannel) -> some View {
         Button("열기") { if let n = ch.items.first { nc.open(n) } }
         Button("모아보기에서 보기") { NotifPanelHost.toggle(from: .zero, channel: ch.key) }
         Button("읽음으로") { nc.markRead(ch) }
+        Button("치우기") { nc.dismiss(ch.items) }
+    }
+}
+
+/// 고정 창 줄·카드 치우기: 오른쪽으로 밀거나, 마우스를 올리면 뜨는 ×를 누른다(채널 알림 전부, 알림 센터에서도 닫힌다)
+private struct PinDismiss: ViewModifier {
+    var inset: CGFloat
+    var centered = false
+    let onDismiss: () -> Void
+    @State private var hover = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: centered ? .trailing : .topTrailing) {
+                if hover {
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold))
+                            .frame(width: 18, height: 18)
+                            .background(Circle().fill(Color(nsColor: .windowBackgroundColor)))
+                            .overlay(Circle().stroke(Color.primary.opacity(0.18), lineWidth: 0.5))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.primary.opacity(0.75)).help("치우기")
+                    .padding(centered ? .trailing : [.top, .trailing], inset)
+                    .transition(.opacity)
+                }
+            }
+            .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+            .swipeToDismiss(onDismiss)
     }
 }
 
