@@ -31,6 +31,7 @@ Agua replaces the Dock with a bar along the bottom of the screen. It is a single
 - Running and pinned apps, with dots under each icon for its open windows (the frontmost app is highlighted).
 - Hover an icon to see window thumbnails; pick one to raise just that window.
 - One bar per display. When space runs out, the media widget in the tray collapses first.
+- Pin the notification inbox as its own window in the bottom-right corner, with a thin one-line-per-channel mode.
 - ⌥Tab window switcher and now-playing controls. Click the battery for health, cycle count and power draw; click the clock for a month calendar and today's events.
 
 ### Agent sessions

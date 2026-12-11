@@ -754,6 +754,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MeetingClock.shared.start()
         NotifCenter.shared.start()
         ReadSync.shared.start()
+        NotifPinHost.restore()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.buildPanels()
@@ -788,6 +789,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let want = NSRect(x: f.minX, y: f.minY, width: f.width, height: Self.barHeight)
             return abs(p.frame.minX - want.minX) < 1 && abs(p.frame.minY - want.minY) < 1 && abs(p.frame.width - want.width) < 1
         }
+        NotifPinHost.reposition()
         if ok { return }
         NSLog("Agua: 바 위치가 화면과 어긋나 다시 배치합니다")
         buildPanels()

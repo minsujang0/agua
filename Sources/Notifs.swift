@@ -811,6 +811,15 @@ enum NotifPanelHost {
     }
 }
 
+private struct NotifOverviewHKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+private struct NotifDetailHKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 /// 맥 알림 센터처럼 한 장짜리 패널 없이 카드마다 유리가 따로 뜬다.
 /// 개요: 채널마다 카드 더미 하나(맨 앞 카드에 AI 요약, 알림이 여럿이면 뒤로 1~2장이 비친다).
 /// 더미를 누르면 그 채널의 알림이 카드 한 장씩 펼쳐지고, 알림 카드를 누르면 시스템 알림을 누른 것처럼 그 대화로 간다.
@@ -823,6 +832,19 @@ struct NotifPanel: View {
     @Namespace private var ns
     /// 개요에서 각 더미의 위쪽 y(스크롤 내용 기준). 펼침 화면을 누른 더미 자리에서 시작하게 쓴다.
     @State private var stackY: [String: CGFloat] = [:]
+    /// 개요·펼침 내용 높이. 패널은 바 위로 780pt 높이로 뜨므로, 내용이 적으면 그만큼 위를 비워 카드가 바 바로 위에 붙게 한다.
+    @State private var overviewH: CGFloat = 0
+    @State private var detailH: CGFloat = 0
+    /// 개요일 때 비운 위쪽 높이. 더미를 펼칠 때 이 값을 유지해야 누른 더미 자리에서 펼쳐진다.
+    @State private var overviewInset: CGFloat = 0
+
+    /// 내용 위에 비울 높이: 개요는 바에 붙도록, 펼침은 개요 때 자리를 지키되 넘치면 그만큼 위로 올린다
+    func topInset(_ panelH: CGFloat) -> CGFloat {
+        let pad: CGFloat = 24   // 위아래 padding 12씩
+        guard st.selected != nil else { return max(0, panelH - overviewH - pad) }
+        guard detailH > 0 else { return overviewInset }   // 펼침 높이를 재기 전에는 개요 자리 그대로
+        return max(0, min(overviewInset, panelH - detailH - pad))
+    }
 
     var channels: [NotifChannel] {
         _ = nc.readRevision
@@ -844,17 +866,28 @@ struct NotifPanel: View {
                     if let key = st.selected {
                         // 위 38pt는 앞 카드 위에 뜨는 '모두 읽음·접기' 자리(개요의 메뉴 알약과 같은 높이라 첫 더미는 제자리에서 펼쳐진다)
                         // 누른 더미가 있던 자리에서 펼친다(맨 위로 끌어올리면 카드가 한참 위로 날아갔다가 펴져 어색했다)
-                        VStack(spacing: 10) { NotifChannelDetail(key: key, ns: ns) }.padding(.top, max(38, stackY[key] ?? 38)).transition(.opacity)
+                        VStack(spacing: 10) { NotifChannelDetail(key: key, ns: ns) }.padding(.top, max(38, stackY[key] ?? 38))
+                            .background(GeometryReader { h in Color.clear.preference(key: NotifDetailHKey.self, value: h.size.height) })
+                            .transition(.opacity)
                     } else {
                         // 다른 더미는 살짝 줄며 흐려지고, 누른 더미의 앞 카드는 matchedGeometry로 요약 카드 자리로 옮겨 간다
                         VStack(spacing: 10) { overview }
+                            .background(GeometryReader { h in Color.clear.preference(key: NotifOverviewHKey.self, value: h.size.height) })
                             // 지연 없이 바로 넣어야 matchedGeometry로 앞 카드가 제자리로 미끄러져 돌아간다(지연을 주면 사라졌다 다시 나타난다)
                             .transition(.opacity)
                     }
                 }
                 .coordinateSpace(name: "notifScroll")
                 .onPreferenceChange(NotifStackYKey.self) { y in if st.selected == nil, !y.isEmpty { stackY = y } }
+                .onPreferenceChange(NotifOverviewHKey.self) { h in
+                    guard st.selected == nil, h > 0 else { return }   // 펼침 중엔 개요가 빠져 0이 온다
+                    overviewH = h
+                    if st.selected == nil { overviewInset = max(0, g.size.height - h - 24) }
+                }
+                .onPreferenceChange(NotifDetailHKey.self) { h in detailH = h }
                 .padding(.horizontal, 14).padding(.vertical, 12)
+                // 알림이 적으면 위를 비워 카드가 바 바로 위에 붙는다(예전엔 위에서부터 쌓아 적을 때 하늘에 떠 있었다)
+                .padding(.top, topInset(g.size.height))
                 // 창이 투명이라 카드 사이 빈 곳에서는 스크롤·클릭이 뒤 창으로 빠졌다. 카드가 쌓인 범위에만 거의 안 보이는 면을 깐다
                 // (패널 전체에 깔면 카드 아래 빈 화면까지 막는다). 이 빈 곳을 누르면 바깥을 누른 것처럼 닫는다.
                 .background(Color.white.opacity(0.01).onTapGesture { NotifPanelHost.panel?.dismiss() })
@@ -862,6 +895,7 @@ struct NotifPanel: View {
             }
         }
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: st.selected)
+        .onChange(of: st.selected) { _, _ in detailH = 0 }
         .frame(width: NotifPanelHost.size.width, height: NotifPanelHost.size.height)
     }
 
@@ -910,6 +944,8 @@ struct NotifPanel: View {
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .foregroundStyle(.secondary)
             }
+            Button { NotifPanelHost.panel?.dismiss(); NotifPinHost.setPinned(true) } label: { Image(systemName: "pin") }
+                .buttonStyle(.plain).foregroundStyle(.secondary).help("오른쪽 아래에 고정")
             if let app = st.app {
                 Button("모두 읽음") { for ch in channels { nc.markRead(ch) } }.buttonStyle(.plain).fontWeight(.semibold)
                     .help("\(NotifCenter.appName(app)) 알림만 읽음으로")

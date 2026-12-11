@@ -314,6 +314,8 @@ final class GlassPanel: NSPanel {
     override func orderFrontRegardless() { super.orderFrontRegardless(); refreshGlass() }
     private var monitors: [Any] = []
     var onClose: (() -> Void)?
+    /// 고정 창(알림 고정 등): 바깥 클릭·Esc로 닫히지 않고, 열 때 키 창이 되지 않는다
+    var sticky = false
 
     convenience init<V: View>(_ root: V, size: NSSize, corner: CGFloat = 18, bare: Bool = false, dark: Bool? = nil) {
         self.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
@@ -346,13 +348,13 @@ final class GlassPanel: NSPanel {
 
 
     /// frame은 글래스(보이는 카드) 크기. 창은 둘레 여백만큼 크게 잡는다.
-    func present(at frame: NSRect) {
+    func present(at frame: NSRect, animated: Bool = true) {
         closing = false
         closingSince = nil
         setFrame(Glass.windowFrame(for: frame), display: true)
-        alphaValue = 0
+        alphaValue = animated ? 0 : 1
         orderFrontRegardless()
-        makeKey()
+        if !sticky { makeKey() }
         // 글자 많은 패널은 비침을 주지 않는다(뒤 글씨가 섞여 읽기 어렵다) → 끝 alpha는 1
         NSAnimationContext.runAnimationGroup { c in c.duration = 0.16; c.timingFunction = .init(name: .easeOut); animator().alphaValue = 1 }
         // 바에서 튀어 오르듯: 92%·18pt 아래에서 스프링으로 제자리(살짝 넘쳤다 돌아옴)
@@ -371,6 +373,7 @@ final class GlassPanel: NSPanel {
             }
         }
         closeClick = nil
+        if sticky { return }
         if let g = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] _ in
             self?.closeClick = nil
             self?.dismiss()

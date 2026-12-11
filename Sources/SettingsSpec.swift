@@ -447,6 +447,10 @@ enum ControlChannel {
                 // 알림 카드를 누른 것과 같다(click:<rec_id>)
                 if let id = Int64(v.dropFirst(6)), let n = nc.items.first(where: { $0.id == id }) { nc.open(n) }
             case "read": nc.markAllRead()
+            case "pin": NotifPinHost.setPinned(true)
+            case "unpin": NotifPinHost.setPinned(false)
+            case "thin": NotifPinHost.setThin(true)
+            case "wide": NotifPinHost.setThin(false)
             case "summarize": NotifSummarizer.shared.refresh(force: true)
             case "raw":
                 // 읽기는 비동기라 한 번 부르고 잠시 뒤 다시 부르면 채워져 있다
