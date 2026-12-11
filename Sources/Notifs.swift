@@ -34,6 +34,8 @@ struct AppNotif: Identifiable, Equatable {
     var routeApp: URL? = nil // route를 이 앱으로 연다(Parallelly 복제 앱처럼 번들과 다른 앱일 때)
     var uuid = ""            // 알림 센터 항목의 AXIdentifier와 같은 값(record.uuid)
     var slackChannel = ""    // Slack이면 "팀id|채널id"(iden·thre에서 뽑음)
+    var slackTS = ""         // Slack 메시지 시각(iden의 넷째 칸). 링크로 그 메시지까지 간다
+    var slackThreadTS = ""   // 스레드 답글이면 스레드 시각(iden의 다섯째 칸)
 
     /// 채널 묶음 키: 앱 + (Slack은 채널 id, 그 밖엔 스레드 id, 없으면 제목)
     var channelKey: String {
@@ -189,7 +191,13 @@ final class NotifCenter: ObservableObject {
                 n.uuid = b.withUnsafeBytes { UUID(uuid: $0.load(as: uuid_t.self)) }.uuidString
             }
             let iden = (req["iden"] as? String) ?? ""
-            if bundle.lowercased().contains("slack"), let sc = Self.slackChannel(iden: iden, thread: n.thread) { n.slackChannel = sc }
+            if bundle.lowercased().contains("slack"), let sc = Self.slackChannel(iden: iden, thread: n.thread) {
+                n.slackChannel = sc
+                // iden = "T팀|msg|C채널|메시지ts|스레드ts"(스레드 답글일 때만 다섯째 칸)
+                let ts = iden.split(separator: "|").map(String.init).filter { $0.range(of: #"^\d{9,}\.\d+$"#, options: .regularExpression) != nil }
+                n.slackTS = ts.first ?? ""
+                if ts.count > 1, ts[1] != ts[0] { n.slackThreadTS = ts[1] }
+            }
             (n.route, n.routeApp) = Self.route(bundle: bundle, req: req, notif: n)
             if Self.dumpRaw {
                 var extra = ""
@@ -226,7 +234,11 @@ final class NotifCenter: ObservableObject {
         let b = bundle.lowercased()
         if !n.slackChannel.isEmpty {
             let p = n.slackChannel.split(separator: "|")
-            return (URL(string: "slack://channel?team=\(p[0])&id=\(p[1])"), nil)
+            // 메시지·스레드 시각을 붙여 그 메시지(스레드 답글이면 그 스레드)까지 간다
+            var u = "slack://channel?team=\(p[0])&id=\(p[1])"
+            if !n.slackTS.isEmpty { u += "&message=\(n.slackTS)" }
+            if !n.slackThreadTS.isEmpty { u += "&thread_ts=\(n.slackThreadTS)" }
+            return (URL(string: u), nil)
         }
         let info = userInfo(req["usda"])
         if !Parallelly.bundle.isEmpty, b == Parallelly.bundle, let r = parallellyRoute(info) { return r }
@@ -388,15 +400,28 @@ final class NotifCenter: ObservableObject {
         // 에이전트 알림이면 그 세션도 '봤다'로(⌥Esc 대기 순회에서 빠진다)
         if let sess = ReadSync.session(for: n) { WaitCycle.shared.markSeen(sess) }
         // 알림 센터에 원래 알림이 남아 있으면 그걸 대신 눌러 앱이 원래 가던 곳으로 보낸다. 없으면 아래 딥링크로.
-        if NCPress.enabled, !n.uuid.isEmpty {
-            let name = Self.appName(n.bundle)
-            DispatchQueue.global(qos: .userInitiated).async {
-                let ok = NCPress.press(uuid: n.uuid, appName: name)
-                if !ok { DispatchQueue.main.async { self.openByRoute(n) } }
+        // 순서: ① 알림 센터의 원래 알림을 대신 누름(OS와 똑같이 감) ② 카톡이면 대화방을 직접 엶 ③ 딥링크(Slack은 메시지·스레드까지)
+        let name = Self.appName(n.bundle)
+        let label = "\(name) \(n.channelName.prefix(20))"
+        DispatchQueue.global(qos: .userInitiated).async {
+            if NCPress.enabled, !n.uuid.isEmpty, NCPress.press(uuid: n.uuid, appName: name) {
+                DispatchQueue.main.async { self.noteOpen("\(label) → 알림 센터 누름") }; return
             }
-            return
+            if KakaoOpen.isKakao(n.bundle), KakaoOpen.open(room: n.title) {
+                DispatchQueue.main.async { self.noteOpen("\(label) → 카톡 대화방") }; return
+            }
+            DispatchQueue.main.async {
+                self.noteOpen("\(label) → 딥링크 \(n.route?.absoluteString.prefix(90) ?? "없음(앱만)")")
+                self.openByRoute(n)
+            }
         }
-        openByRoute(n)
+    }
+
+    /// 최근 알림 열기 경로(aguactl notifs의 openLog). '눌렀는데 엉뚱한 데로 간다'를 바로 가르려고 남긴다.
+    private(set) var openLog: [String] = []
+    func noteOpen(_ s: String) {
+        openLog.append("\(Date().formatted(date: .omitted, time: .standard)) \(s)")
+        if openLog.count > 30 { openLog.removeFirst(openLog.count - 30) }
     }
 
     /// 알림에 남은 단서(딥링크)로 연다
