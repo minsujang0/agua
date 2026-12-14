@@ -311,6 +311,7 @@ struct MeetingChip: View {
     let meeting: MeetingClock.Meeting
     let upcoming: Bool
     let now: Date
+    @Environment(\.barTight) private var tight
 
     var minutes: Int {
         let t = upcoming ? meeting.start.timeIntervalSince(now) : meeting.end.timeIntervalSince(now)
@@ -326,7 +327,7 @@ struct MeetingChip: View {
             } else {
                 Text("회의 중 · \(minutes)분 남음").monospacedDigit()
             }
-            Text(meeting.title.clip(18)).foregroundStyle(.white.opacity(0.75))
+            if !tight { Text(meeting.title.clip(18)).foregroundStyle(.white.opacity(0.75)) }
         }
         .onTapGesture { MeetingClock.shared.join(meeting) }
         .help(upcoming ? "\(meeting.title) — 누르면 회의에 들어가고 음악을 멈춥니다" : "\(meeting.title) — 회의 중에는 결정 요청 알림을 모아 둡니다")
@@ -545,6 +546,7 @@ struct AgentAttentionPill: View {
     var openInbox: () -> Void
     @State private var open = false
     @State private var text = ""
+    @Environment(\.barTight) private var tight
     var d: CGFloat { BarView.pillHeight }
     static let doneTint = Color(red: 0.25, green: 0.78, blue: 0.52)
 
@@ -597,7 +599,7 @@ struct AgentAttentionPill: View {
     }
 
     @ViewBuilder func decisionBody(_ dq: Decision) -> some View {
-        Text(dq.question.clip(34))
+        Text(dq.question.clip(tight ? 16 : 34))
             .font(.system(size: 13.5 * BarLook.k, weight: .semibold)).lineLimit(1)
             .onTapGesture(perform: openInbox)
             .help(dq.context.isEmpty ? dq.question : dq.question + "\n\n" + dq.context)
@@ -627,9 +629,9 @@ struct AgentAttentionPill: View {
     @ViewBuilder func sessionBody(_ s: ChatSession) -> some View {
         Circle().fill(Self.doneTint).frame(width: 7, height: 7)
         VStack(alignment: .leading, spacing: 1) {
-            Text(s.headline.clip(30)).font(.system(size: 13 * BarLook.k, weight: .semibold)).lineLimit(1)
+            Text(s.headline.clip(tight ? 14 : 30)).font(.system(size: 13 * BarLook.k, weight: .semibold)).lineLimit(1)
             let sub = [s.project, s.cleanReply].filter { !$0.isEmpty }.joined(separator: " · ")
-            if !sub.isEmpty { Text(sub.clip(40)).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
+            if !sub.isEmpty { Text(sub.clip(tight ? 16 : 40)).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
         }
         .help(s.cleanReply)
         OptionButton(title: "열기") {

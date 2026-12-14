@@ -222,6 +222,9 @@ struct BarView: View {
     @State private var appsW: CGFloat = 0
     @State private var rightW: CGFloat = 0
     @State private var roomy = true
+    @State private var leftW: CGFloat = 0     // 가운데 정렬에서 앱 알약 왼쪽에 붙는 시작·AI 버튼 폭
+    @State private var appsDX: CGFloat = 0    // 한쪽이 모자랄 때 앱 알약을 정중앙에서 옮기는 양
+    @State private var tight = false          // 옮겨도 모자라면 AI 카드·회의 칩 글자를 줄인다
 
     /// 이 바가 있는 화면(AX 좌표: 주 화면 왼쪽 위 원점, 아래로 +y)
     var screenAX: CGRect? {
@@ -444,6 +447,7 @@ struct BarView: View {
         // 칩(회의·진행·결정)은 트레이 알약 왼쪽에 따로 뜬 유리 캡슐이다. 트레이 안에 넣으면 칩이 늘 때 재생 정보가 밀려 줄어든다.
         let right = HStack(spacing: 8) { LiveChips(standalone: true); trayPill }
             .environment(\.trayRoomy, roomy)
+            .environment(\.barTight, tight)
             .measureWidth { rightW = $0; judgeRoom() }
         return ZStack {
             if model.centered {
@@ -454,8 +458,11 @@ struct BarView: View {
                     .overlay(alignment: .leading) {
                         HStack(spacing: 8) { StartButton(open: openStart); AgentButton() }
                             .fixedSize()
+                            .environment(\.barTight, tight)
+                            .measureWidth { leftW = $0; judgeRoom() }
                             .alignmentGuide(.leading) { d in d[.trailing] + 10 }
                     }
+                    .offset(x: appsDX)
                     .frame(maxWidth: .infinity)
                 HStack { Spacer(minLength: 0); right }
             } else {
@@ -475,6 +482,19 @@ struct BarView: View {
         let gap = model.centered ? barFrame.width / 2 - appsW / 2 - 10 - rightW : barFrame.width - 20 - 120 - appsW - rightW
         if roomy, gap < 24 { roomy = false }
         else if !roomy, gap > 220 + 48 { roomy = true }
+        guard model.centered else { appsDX = 0; tight = false; return }
+        // 정중앙에 두면 양쪽에 남는 폭(바 좌우 여백 10, 버튼·칩과 알약 사이 10씩).
+        // 작은 화면에서 AI 카드나 칩이 길어지면 알약과 겹쳐 잘렸다(2056pt 노트북 화면, 2026-12-14).
+        let half = barFrame.width / 2 - 10 - appsW / 2
+        let freeL = half - 10 - leftW, freeR = half - 10 - rightW
+        var dx: CGFloat = 0
+        if freeR < 0, freeL > 0 { dx = -min(-freeR, freeL) }        // 오른쪽이 모자라면 왼쪽으로
+        else if freeL < 0, freeR > 0 { dx = min(-freeL, freeR) }    // 왼쪽이 모자라면 오른쪽으로
+        if abs(dx - appsDX) > 0.5 { withAnimation(.easeInOut(duration: 0.2)) { appsDX = dx } }
+        // 옮겨도 모자라면 글자를 줄이고, 줄인 만큼(약 250pt) 넉넉해져야 다시 펼친다
+        let total = freeL + freeR
+        if !tight, total < 0 { tight = true }
+        else if tight, total > 260 { tight = false }
     }
 
     @ViewBuilder var barMenu: some View {
@@ -996,10 +1016,13 @@ struct BarTintWash: View {
 }
 
 
+private struct BarTightKey: EnvironmentKey { static let defaultValue = false }
 private struct TrayRoomyKey: EnvironmentKey { static let defaultValue = true }
 extension EnvironmentValues {
     /// 이 바의 트레이에 미디어를 펼칠 자리가 있나
     var trayRoomy: Bool { get { self[TrayRoomyKey.self] } set { self[TrayRoomyKey.self] = newValue } }
+    /// 바에 자리가 모자라 AI 카드·회의 칩을 짧게 줄여야 하나
+    var barTight: Bool { get { self[BarTightKey.self] } set { self[BarTightKey.self] = newValue } }
 }
 
 extension View {
