@@ -628,7 +628,9 @@ struct GlassVolume: View {
             }
             .contentShape(Capsule())
             .gesture(DragGesture(minimumDistance: 0).onChanged { e in
-                drag = min(100, max(0, Double(e.location.x / g.size.width) * 100)).rounded()
+                let d = min(100, max(0, Double(e.location.x / g.size.width) * 100)).rounded()
+                // 끄는 동안에도 바로 적용한다(놓을 때만 적용하면 소리가 늦게 따라왔다). 값이 바뀔 때만 보낸다.
+                if d != drag { drag = d; st.setVolume(d) }
             }.onEnded { _ in
                 if let d = drag { st.setVolume(d) }
                 drag = nil
