@@ -158,6 +158,13 @@ enum SettingsSpec {
                         help: "바 오른쪽 미디어 상자에 넣을 앱입니다. 누르면 위로 격자가 열립니다. 바에서 앱을 끌어다 넣고, 우클릭으로 넣고 뺄 수도 있습니다.",
                         defaultValue: [String](), apply: { BarModel.shared.stash = ($0 as? [String]) ?? [] }, listKind: .apps),
 
+            SettingSpec(key: TuckHost.shownKey, type: .bool, category: "앱 표시", title: "접는 칸 손잡이",
+                        help: "앱 줄 오른쪽 끝에 손잡이를 둡니다. 누르면 접어 둔 앱이 옆으로 펼쳐집니다. 넣어 둔 앱이 있으면 꺼도 보입니다.",
+                        defaultValue: true),
+            SettingSpec(key: Keys.tucked, type: .stringList, category: "앱 표시", title: "접는 칸",
+                        help: "앱 줄에서 접어 둘, 잘 안 쓰는 앱입니다. 바에서 앱을 손잡이로 끌어다 넣고, 우클릭으로 넣고 뺄 수도 있습니다.",
+                        defaultValue: [String](), apply: { BarModel.shared.tucked = ($0 as? [String]) ?? [] }, listKind: .apps),
+
             // 창 미리보기
             SettingSpec(key: Keys.thumbnails, type: .bool, category: "창 미리보기", title: "아이콘에 올리면 창 썸네일",
                         help: "바 아이콘에 마우스를 올리면 그 앱의 창 썸네일을 보여 줍니다. 화면 기록 권한이 필요합니다.", defaultValue: true,
@@ -443,6 +450,10 @@ enum ControlChannel {
             // 미디어 상자를 3초 펼쳐 본다(마우스를 쓰지 않는 확인용)
             StashHost.shared.peek()
             reply["stash"] = BarModel.shared.stashItems.map(\.name)
+        case "tuck":
+            // 접는 칸을 잠깐 펼쳐 본다(저절로 접힌다)
+            TuckHost.shared.peek()
+            reply["tuck"] = BarModel.shared.tuckedItems.map(\.name)
         case "clock":
             TrayPanelHost.toggle(.clock, fromCLI: true)
         case "status":

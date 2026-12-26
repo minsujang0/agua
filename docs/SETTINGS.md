@@ -35,6 +35,8 @@
 | `pinnedEntries` | stringList | /System/Library/CoreServices/Finder.app | **고정 항목** — 바에 고정한 앱의 .app 경로와 구분선(divider:<uuid>)을 순서대로 적습니다. 보통은 바에서 끌어서 다룹니다. |
 | `alwaysShowApps` | stringList | [] | **항상 보일 앱** — 창이 없어도 바에 남길 앱의 .app 경로 목록입니다. |
 | `stashApps` | stringList | [] | **미디어 상자** — 바 오른쪽 미디어 상자에 넣을 앱입니다. 누르면 위로 격자가 열립니다. 바에서 앱을 끌어다 넣고, 우클릭으로 넣고 뺄 수도 있습니다. |
+| `tuckShown` | bool | true | **접는 칸 손잡이** — 앱 줄 오른쪽 끝에 손잡이를 둡니다. 누르면 접어 둔 앱이 옆으로 펼쳐집니다. 넣어 둔 앱이 있으면 꺼도 보입니다. |
+| `tuckedApps` | stringList | [] | **접는 칸** — 앱 줄에서 접어 둘, 잘 안 쓰는 앱입니다. 바에서 앱을 손잡이로 끌어다 넣고, 우클릭으로 넣고 뺄 수도 있습니다. |
 
 ## 창 미리보기
 

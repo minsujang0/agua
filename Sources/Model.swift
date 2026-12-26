@@ -43,6 +43,7 @@ enum Keys {
     static let hideEmptyApps = "hideAppsWithoutWindows"
     static let alwaysShow = "alwaysShowApps"
     static let stash = "stashApps"
+    static let tucked = "tuckedApps"
     static let thumbnails = "thumbnailsEnabled"
     static let hoverDelay = "hoverDelay"
     static let centered = "centeredLayout"
@@ -60,6 +61,8 @@ final class BarModel: ObservableObject {
     @Published var entries: [BarEntry] = []
     /// 미디어 상자에 넣은 앱(Stash.swift). entries에는 없다.
     @Published var stashItems: [AppItem] = []
+    /// 접는 칸에 넣은 앱(Tuck.swift). entries에는 없다.
+    @Published var tuckedItems: [AppItem] = []
     @Published var frontPID: pid_t = 0
     @Published var now = Date()
     @Published var battery: (percent: Int, charging: Bool)?
@@ -82,7 +85,14 @@ final class BarModel: ObservableObject {
         didSet { UserDefaults.standard.set(stash, forKey: Keys.stash); refresh() }
     }
     func toggleStash(_ path: String) {
-        if stash.contains(path) { stash.removeAll { $0 == path } } else { stash.append(path) }
+        if stash.contains(path) { stash.removeAll { $0 == path } } else { tucked.removeAll { $0 == path }; stash.append(path) }
+    }
+    /// 접는 칸에 넣은 앱 경로. 미디어 상자처럼 고정 목록에서는 지우지 않는다.
+    @Published var tucked: [String] {
+        didSet { UserDefaults.standard.set(tucked, forKey: Keys.tucked); refresh() }
+    }
+    func toggleTuck(_ path: String) {
+        if tucked.contains(path) { tucked.removeAll { $0 == path } } else { stash.removeAll { $0 == path }; tucked.append(path) }
     }
     @Published var thumbnailsEnabled: Bool {
         didSet { UserDefaults.standard.set(thumbnailsEnabled, forKey: Keys.thumbnails) }
@@ -143,6 +153,7 @@ final class BarModel: ObservableObject {
         hideEmptyApps = d.object(forKey: Keys.hideEmptyApps) as? Bool ?? true
         alwaysShow = Set(d.stringArray(forKey: Keys.alwaysShow) ?? [])
         stash = d.stringArray(forKey: Keys.stash) ?? []
+        tucked = d.stringArray(forKey: Keys.tucked) ?? []
         thumbnailsEnabled = d.object(forKey: Keys.thumbnails) as? Bool ?? true
         hoverDelay = d.object(forKey: Keys.hoverDelay) as? Double ?? 0.35
         centered = d.bool(forKey: Keys.centered)
@@ -162,7 +173,7 @@ final class BarModel: ObservableObject {
     }
 
     var appItems: [AppItem] {
-        entries.compactMap { if case .app(let a) = $0 { return a } else { return nil } } + stashItems
+        entries.compactMap { if case .app(let a) = $0 { return a } else { return nil } } + tuckedItems + stashItems
     }
 
     func icon(for path: String) -> NSImage {
@@ -193,7 +204,7 @@ final class BarModel: ObservableObject {
         let pinned = pinnedEntries
         let hideEmpty = hideEmptyApps
         let exceptions = alwaysShow
-        let stashed = stash
+        let stashed = stash, tuckedPaths = tucked
 
         work.async { [weak self] in
             guard let self else { return }
@@ -225,10 +236,12 @@ final class BarModel: ObservableObject {
                 }
                 let boxed = stashed.filter { FileManager.default.fileExists(atPath: $0) && seen.insert($0).inserted }
                     .map { makeItem($0, pinned: pinned.contains($0)) }
+                let folded = tuckedPaths.filter { FileManager.default.fileExists(atPath: $0) && seen.insert($0).inserted }
+                    .map { makeItem($0, pinned: pinned.contains($0)) }
                 for key in pinned {
                     if isDividerKey(key) {
-                        // 구분선 사이 앱이 모두 미디어 상자로 가면 구분선이 겹치므로 하나만 둔다
-                        if !boxed.isEmpty, case .divider? = result.last { continue }
+                        // 구분선 사이 앱이 모두 미디어 상자나 접는 칸으로 가면 구분선이 겹치므로 하나만 둔다
+                        if !(boxed.isEmpty && folded.isEmpty), case .divider? = result.last { continue }
                         result.append(.divider(key)); continue
                     }
                     guard FileManager.default.fileExists(atPath: key), seen.insert(key).inserted else { continue }
@@ -248,7 +261,8 @@ final class BarModel: ObservableObject {
                 self.knownApps = known
                 self.entries = result
                 self.stashItems = boxed
-                for a in boxed { self.knownApps[a.path] = a.name }
+                self.tuckedItems = folded
+                for a in boxed + folded { self.knownApps[a.path] = a.name }
                 PreviewController.shared.sync(with: self.appItems)
                 self.refreshing = false
                 if self.refreshPending { self.refreshPending = false; self.refresh() }

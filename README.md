@@ -33,6 +33,7 @@ Agua replaces the Dock with a bar along the bottom of the screen. It is a single
 - One bar per display. When space runs out, the media widget in the tray collapses first.
 - Pin the notification inbox as its own window in the bottom-right corner, with a thin one-line-per-channel mode.
 - **Media box**: a button next to the music and clock pill. Click to open a grid above the bar with the apps you tucked away (drag an app onto it, or right-click → media box).
+- **Fold-away section**: the `‹` handle at the right end of the app row. Click to unfold rarely used apps in place; it folds back after the pointer leaves (drag an app onto the handle, or right-click).
 - ⌥Tab window switcher and now-playing controls. Click the battery for health, cycle count and power draw; click the clock for a month calendar and today's events.
 
 ### Agent sessions

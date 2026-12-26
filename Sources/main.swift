@@ -127,6 +127,7 @@ struct AppButton: View {
         Button(item.pinned ? "작업 표시줄에서 고정 해제" : "작업 표시줄에 고정") { model.togglePin(item.path) }
         Button(item.pinned ? "오른쪽에 구분선 추가" : "고정하고 오른쪽에 구분선 추가") { model.addDivider(after: item.path) }
         Button(model.stash.contains(item.path) ? "미디어 상자에서 꺼내기" : "미디어 상자에 넣기") { model.toggleStash(item.path) }
+        Button(model.tucked.contains(item.path) ? "접는 칸에서 꺼내기" : "접는 칸에 넣기") { model.toggleTuck(item.path) }
         if !item.pinned && model.hideEmptyApps {
             Toggle("창이 없어도 항상 표시", isOn: Binding(
                 get: { model.alwaysShow.contains(item.path) },
@@ -212,6 +213,8 @@ struct DividerItem: View {
 struct BarView: View {
     @ObservedObject var model = BarModel.shared
     @ObservedObject var stash = StashHost.shared
+    @ObservedObject var tuck = TuckHost.shared
+    @AppStorage(TuckHost.shownKey) var tuckShown = true
     let barFrame: CGRect
     var openStart: (CGRect) -> Void
 
@@ -261,8 +264,14 @@ struct BarView: View {
         let others = shown.map(\.id).filter { $0 != k }
         return others.first { (frames[$0]?.midX ?? .infinity) > dragX }
     }
+    var tuckOpen: Bool { tuck.openBar == barFrame.minX }
+    /// 끌고 있는 앱이 접는 칸 위에 있다
+    var overTuck: Bool {
+        guard let k = dragKey, !isDividerKey(k), let f = frames[TuckHost.frameKey] else { return false }
+        return dragX >= f.minX
+    }
     var insertionX: CGFloat? {
-        guard let k = dragKey else { return nil }
+        guard let k = dragKey, !overTuck else { return nil }
         if let t = dropTarget, let f = frames[t] { return f.minX - 1 }
         let others = shown.map(\.id).filter { $0 != k }
         return others.last.flatMap { frames[$0] }.map { $0.maxX + 1 }
@@ -273,6 +282,7 @@ struct BarView: View {
             .onChanged { v in
                 if dragKey == nil {
                     dragKey = key
+                    TuckHost.shared.dragging = true
                     PreviewController.shared.hide()
                     PreviewController.shared.suspended = true
                 }
@@ -284,17 +294,25 @@ struct BarView: View {
             }
             .onEnded { _ in
                 if let k = dragKey, StashHost.shared.dropBar != nil {
-                    if !model.stash.contains(k) { model.stash.append(k) }   // 미디어 상자에 놓았다
+                    if !model.stash.contains(k) { model.toggleStash(k) }   // 미디어 상자에 놓았다
+                } else if let k = dragKey, overTuck {
+                    if !model.tucked.contains(k) { model.toggleTuck(k) }   // 접는 칸에 놓았다
                 } else if let k = dragKey {
                     let t = dropTarget
                     // 제자리면 아무것도 안 함
                     let ids = shown.map(\.id)
-                    let i = ids.firstIndex(of: k)!
-                    let next = i + 1 < ids.count ? ids[i + 1] : nil
-                    if t != next { model.place(k, before: t, order: ids) }
+                    if let i = ids.firstIndex(of: k) {
+                        let next = i + 1 < ids.count ? ids[i + 1] : nil
+                        if t != next { model.place(k, before: t, order: ids) }
+                    } else if model.tucked.contains(k) {
+                        // 접는 칸에서 앱 줄로 끌어냈다
+                        model.place(k, before: t, order: ids)
+                        model.toggleTuck(k)
+                    }
                 }
                 StashHost.shared.dropBar = nil
                 dragKey = nil; dragDX = 0
+                TuckHost.shared.dragging = false
                 BarDrag.endedAt = Date()
                 PreviewController.shared.suspended = false
             }
@@ -315,12 +333,55 @@ struct BarView: View {
 
     /// 지금 앞에 있는 앱의 바 항목(알약 테마의 선택 캡슐이 따라간다)
     var frontEntryID: String? {
-        shown.first { e in
+        (shown + (tuckOpen ? model.tuckedItems.map { .app($0) } : [])).first { e in
             if case .app(let a) = e, let r = a.running {
                 return r.processIdentifier == model.frontPID && !r.isHidden
             }
             return false
         }?.id
+    }
+
+    /// 앱 줄의 항목 하나(끌어서 옮길 수 있다)
+    func entryView(_ e: BarEntry) -> some View {
+        Group {
+            switch e {
+            case .app(let a): AppButton(item: a, barFrame: barFrame)
+            case .divider(let k): DividerItem(key: k)
+            }
+        }
+        .background(GeometryReader { g in
+            Color.clear.preference(key: EntryFrameKey.self, value: [e.id: g.frame(in: .named("bar"))])
+        })
+        .scaleEffect(dragKey == e.id ? 1.1 : 1)
+        .opacity(dragKey == e.id ? 0.9 : 1)
+        .offset(x: dragKey == e.id ? dragDX : 0)
+        .zIndex(dragKey == e.id ? 1 : 0)
+        .simultaneousGesture(dragGesture(e.id))
+    }
+
+    /// 접는 칸(Tuck.swift): 앱 줄 오른쪽 끝. 접히면 손잡이만, 펼치면 구분선 뒤로 넣어 둔 앱이 나온다.
+    var tuckSection: some View {
+        let items = model.tuckedItems
+        return HStack(spacing: 2) {
+            if tuckOpen {
+                Rectangle().fill(Color.white.opacity(0.22)).frame(width: 1, height: 28).padding(.horizontal, 6)
+                if items.isEmpty {
+                    Text("잘 안 쓰는 앱을 여기로 끌어 놓으세요")
+                        .font(.system(size: 11.5, weight: .medium)).opacity(0.75).fixedSize().padding(.horizontal, 6)
+                        .transition(.opacity)
+                }
+                ForEach(items) { entryView(.app($0)).transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .trailing))) }
+            }
+            TuckHandle(open: tuckOpen, drop: overTuck && dragKey.map { !model.tucked.contains($0) } ?? false,
+                       badge: !tuckOpen && items.contains { $0.badge != nil },
+                       front: !tuckOpen && items.contains { $0.running?.processIdentifier == model.frontPID },
+                       toggle: { tuck.toggle(barFrame.minX) })
+        }
+        .background(GeometryReader { g in
+            Color.clear.preference(key: EntryFrameKey.self, value: [TuckHost.frameKey: g.frame(in: .named("bar"))])
+        })
+        .alwaysHover { tuck.inside = $0 }   // 누르기 전에 이미 들어와 있으므로 접혀 있을 때도 적어 둔다
+        .zIndex(dragKey.map { model.tucked.contains($0) } ?? false ? 1 : 0)
     }
 
     @ViewBuilder var appsGroup: some View {
@@ -331,22 +392,8 @@ struct BarView: View {
                 Rectangle().fill(Color.white.opacity(0.15)).frame(width: 1, height: 24).padding(.horizontal, 4)
             }
             HStack(spacing: 2) {
-                ForEach(shown) { e in
-                    Group {
-                        switch e {
-                        case .app(let a): AppButton(item: a, barFrame: barFrame)
-                        case .divider(let k): DividerItem(key: k)
-                        }
-                    }
-                    .background(GeometryReader { g in
-                        Color.clear.preference(key: EntryFrameKey.self, value: [e.id: g.frame(in: .named("bar"))])
-                    })
-                    .scaleEffect(dragKey == e.id ? 1.1 : 1)
-                    .opacity(dragKey == e.id ? 0.9 : 1)
-                    .offset(x: dragKey == e.id ? dragDX : 0)
-                    .zIndex(dragKey == e.id ? 1 : 0)
-                    .simultaneousGesture(dragGesture(e.id))
-                }
+                ForEach(shown) { entryView($0) }
+                if tuckShown || !model.tucked.isEmpty { tuckSection }
             }
             .background(alignment: .topLeading) {
                 // 알약 테마: 앞 앱 뒤에 캡슐 하나가 깔리고, 앱을 바꾸면 통통 튀며 미끄러져 옮겨 간다
