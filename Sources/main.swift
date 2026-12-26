@@ -211,6 +211,7 @@ struct DividerItem: View {
 
 struct BarView: View {
     @ObservedObject var model = BarModel.shared
+    @ObservedObject var stash = StashHost.shared
     let barFrame: CGRect
     var openStart: (CGRect) -> Void
 
@@ -277,9 +278,14 @@ struct BarView: View {
                 }
                 dragDX = v.translation.width
                 dragX = v.location.x
+                let over = !isDividerKey(key) && StashHost.shared.mouseOnBox(barFrame.minX)
+                let bar = over ? barFrame.minX : nil
+                if StashHost.shared.dropBar != bar { StashHost.shared.dropBar = bar }
             }
             .onEnded { _ in
-                if let k = dragKey {
+                if let k = dragKey, StashHost.shared.dropBar != nil {
+                    if !model.stash.contains(k) { model.stash.append(k) }   // 숨김 상자에 놓았다
+                } else if let k = dragKey {
                     let t = dropTarget
                     // 제자리면 아무것도 안 함
                     let ids = shown.map(\.id)
@@ -287,6 +293,7 @@ struct BarView: View {
                     let next = i + 1 < ids.count ? ids[i + 1] : nil
                     if t != next { model.place(k, before: t, order: ids) }
                 }
+                StashHost.shared.dropBar = nil
                 dragKey = nil; dragDX = 0
                 BarDrag.endedAt = Date()
                 PreviewController.shared.suspended = false
@@ -369,11 +376,18 @@ struct BarView: View {
             }
             .overlay(alignment: .topLeading) {
                 // 놓을 자리 표시
-                if let x = insertionX {
+                if let x = insertionX, stash.dropBar == nil {
                     Capsule().fill(Color.accentColor).frame(width: 3, height: 30)
                         .offset(x: x - 1.5, y: 5)
                         .allowsHitTesting(false)
                 }
+            }
+            // 비어 있을 때는 앱을 끄는 동안만 놓을 자리로 나타난다
+            if !model.stashItems.isEmpty || (dragKey.map { !isDividerKey($0) } ?? false) {
+                // 알약 끝 곡률과 나란하게 오른쪽 여백을 위아래와 같은 4pt로 맞춘다
+                StashBox(barFrame: barFrame)
+                    .padding(.leading, 6)
+                    .padding(.trailing, model.pillTheme ? -(BarLook.lensW - BarLook.cellW) / 2 : 0)
             }
     }
 
@@ -406,7 +420,6 @@ struct BarView: View {
             .onTapGesture { TrayPanelHost.toggle(.clock) }
             // Windows의 '바탕 화면 보기'(알약 테마에서는 가장자리에 선이 덩그러니 남아 뺀다)
             if !model.pillTheme {
-            StashBox(barFrame: barFrame)
             Rectangle().fill(Color.white.opacity(0.0001)).frame(width: 8, height: 40)
                 .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.2)).frame(width: 1, height: 24) }
                 .onTapGesture { NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.forEach { $0.hide() } }
@@ -447,7 +460,7 @@ struct BarView: View {
             apps.padding(.leading, 2)
         }
         // 칩(회의·진행·결정)은 트레이 알약 왼쪽에 따로 뜬 유리 캡슐이다. 트레이 안에 넣으면 칩이 늘 때 재생 정보가 밀려 줄어든다.
-        let right = HStack(spacing: 8) { LiveChips(standalone: true); trayPill; StashBox(barFrame: barFrame) }
+        let right = HStack(spacing: 8) { LiveChips(standalone: true); trayPill }
             .environment(\.trayRoomy, roomy)
             .environment(\.barTight, tight)
             .measureWidth { rightW = $0; judgeRoom() }

@@ -60,8 +60,6 @@ final class BarModel: ObservableObject {
     @Published var entries: [BarEntry] = []
     /// 숨김 상자에 넣은 앱(Stash.swift). entries에는 없다.
     @Published var stashItems: [AppItem] = []
-    /// 마우스 없이 상자를 잠깐 펼쳐 본다(aguactl stash)
-    @Published var stashPeek = false
     @Published var frontPID: pid_t = 0
     @Published var now = Date()
     @Published var battery: (percent: Int, charging: Bool)?

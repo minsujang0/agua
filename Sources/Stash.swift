@@ -2,72 +2,159 @@ import AppKit
 import SwiftUI
 
 // MARK: - 숨김 상자
-// 바 맨 오른쪽에 접혀 있는 동그라미. 마우스를 올리면 왼쪽으로 펼쳐져 넣어 둔 앱이 보이고, 벗어나면 다시 접힌다.
-// 넣은 앱은 앱 알약에서 빠진다. 접힌 상태에서는 어떤 앱이 들었는지 드러내지 않는다(기호만 보인다).
-// 예: YouTube·YouTube Music을 넣으면 평소엔 ⋯ 동그라미 하나, 마우스를 올리면 두 앱 아이콘.
+// 앱 알약 안 맨 오른쪽에 움푹 들어간 칸. 평소엔 ⋯만 보이고, 누르면 바 위로 격자가 열려 넣어 둔 앱이 보인다.
+// 넣은 앱은 앱 줄에서 빠진다. 접힌 상태에서는 어떤 앱이 들었는지 드러내지 않는다.
+// 예: 앱 2개면 2×1, 4개면 2×2, 9개면 3×3 격자.
 
 struct StashBox: View {
     let barFrame: CGRect
     @ObservedObject var model = BarModel.shared
-    @State private var open = false
-    @State private var closing: DispatchWorkItem?
+    @ObservedObject var host = StashHost.shared
+    @State private var frame = CGRect.zero
+    @State private var hover = false
 
-    var d: CGFloat { model.pillTheme ? BarView.pillHeight : 40 }
-    var cellW: CGFloat { model.pillTheme ? BarLook.cellW : 44 }
-    var pad: CGFloat { model.pillTheme ? (BarLook.lensW - BarLook.cellW) / 2 + BarLook.inset : 4 }
-    var expanded: Bool { open || model.stashPeek }
+    var pill: Bool { model.pillTheme }
+    var w: CGFloat { pill ? (40 * BarLook.k).rounded() : 34 }
+    var h: CGFloat { pill ? BarLook.lensH : 38 }
+    func anchor(_ f: CGRect) -> CGRect { CGRect(x: barFrame.minX + f.minX, y: barFrame.maxY, width: f.width, height: 0) }
 
     var body: some View {
-        if !model.stashItems.isEmpty {
-            let n = CGFloat(model.stashItems.count)
-            // 자리는 늘 접힌 크기만 차지하고, 펼친 모습은 그 위에 왼쪽으로 덮어 그린다.
-            // 레이아웃 폭이 바뀌면 시계·음악이 밀리고 앱 알약까지 비켜 가서 바 전체가 출렁인다.
-            Color.clear.frame(width: d, height: d)
-                .overlay(alignment: .trailing) {
-                    ZStack(alignment: .trailing) {
-                        GlassSurface(corner: d / 2)
-                        BarTintWash(corner: d / 2)
-                        // 펼치면 뒤의 시계·배터리 글자가 비치지 않게 어둡게 깐다
-                        Capsule().fill(Color(white: 0.13).opacity(expanded ? 0.94 : 0))
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 17, weight: .semibold))
-                            .frame(width: d, height: d)
-                            .opacity(expanded ? 0 : 0.85)
-                        if expanded {
-                            HStack(spacing: 2) {
-                                ForEach(model.stashItems) { AppButton(item: $0, barFrame: barFrame) }
-                            }
-                            .padding(.horizontal, pad)
-                            .fixedSize()
-                            .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .trailing)))
-                        }
+        let drop = host.dropBar == barFrame.minX   // 앱을 끌어 이 칸 위에 올렸다
+        let on = drop || host.openBar == barFrame.minX
+        ZStack {
+            Capsule().fill(on ? Color.black.opacity(0.4) : hover ? Color.white.opacity(0.12) : Color.black.opacity(0.26))
+            Capsule().strokeBorder(drop ? Color.accentColor : Color.white.opacity(on ? 0.25 : 0.12), lineWidth: drop ? 2 : 1)
+            Image(systemName: drop ? "plus" : "ellipsis").font(.system(size: 15, weight: .semibold)).opacity(on ? 1 : 0.8)
+        }
+        .frame(width: w, height: h)
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { frame = g.frame(in: .global); host.boxes[barFrame.minX] = anchor(frame) }
+                .onChange(of: g.frame(in: .global)) { _, f in frame = f; host.boxes[barFrame.minX] = anchor(f) }
+                .onDisappear { host.boxes[barFrame.minX] = nil }
+        })
+        .contentShape(Capsule())
+        .alwaysHover { hover = $0 }
+        .onTapGesture { host.toggle(barFrame.minX) }
+        .help("숨김 상자")
+        .contextMenu { Button("모두 꺼내기") { model.stash = [] } }
+        .scaleEffect(drop ? 1.1 : 1)
+        .animation(.easeOut(duration: 0.15), value: on)
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: drop)
+    }
+}
+
+/// 격자 패널을 열고 닫는다. 칸을 다시 누르거나, 바깥을 누르거나, Esc를 누르면 닫힌다.
+final class StashHost: ObservableObject {
+    static let shared = StashHost()
+    /// 격자가 열린 바(바의 왼쪽 x로 구분, 닫혀 있으면 nil)
+    @Published private(set) var openBar: CGFloat?
+    /// 앱을 끌어 칸 위에 올려 둔 바
+    @Published var dropBar: CGFloat?
+    private(set) var anchor = CGRect.zero
+    /// 바마다 칸 자리(화면 좌표)
+    var boxes: [CGFloat: CGRect] = [:]
+    private var panel: GlassPanel?
+    /// 격자를 닫은 클릭의 번호. 칸을 눌러 닫을 때는 누르는 순간 '바깥 클릭'으로 먼저 닫히므로, 같은 클릭의 탭이 다시 열지 않게 한다.
+    private var closeClick: Int?
+
+    func toggle(_ bar: CGFloat) {
+        if let n = closeClick, n == NSApp.currentEvent?.eventNumber { closeClick = nil; return }
+        closeClick = nil
+        if openBar == bar { close() } else { open(bar) }
+    }
+
+    /// 끌고 있는 마우스가 이 바의 칸 위인가(칸 둘레 6pt까지 받아 준다)
+    func mouseOnBox(_ bar: CGFloat) -> Bool {
+        guard let a = boxes[bar] else { return false }
+        let m = NSEvent.mouseLocation
+        return m.x > a.minX - 6 && m.x < a.maxX + 6 && m.y < a.minY + 6 && m.y > a.minY - AppDelegate.barHeight - 6
+    }
+
+    func open(_ bar: CGFloat) {
+        let items = BarModel.shared.stashItems
+        guard openBar != bar, !items.isEmpty, let a = boxes[bar] else { return }
+        close()
+        PreviewController.shared.hide()
+        let size = StashGrid.size(items.count)
+        let p = GlassPanel(StashGrid(), size: size, corner: 24, bare: true)
+        p.onDismiss = { [weak self, weak p] in
+            guard let self, let p, self.panel === p else { return }
+            self.closeClick = p.closeClick
+            self.panel = nil; self.openBar = nil
+        }
+        let sc = NSScreen.screens.first { $0.frame.contains(CGPoint(x: a.midX, y: a.minY - 1)) } ?? NSScreen.screens[0]
+        let x = min(max(a.midX - size.width / 2, sc.frame.minX + 8), sc.frame.maxX - size.width - 8)
+        p.present(at: NSRect(x: x, y: sc.frame.minY + AppDelegate.barHeight + 8, width: size.width, height: size.height))
+        panel = p; anchor = a; openBar = bar
+    }
+
+    func close() { panel?.dismiss() }
+
+    /// 마우스 없이 3초 열어 본다
+    func peek() {
+        guard let b = boxes[0] != nil ? 0 : boxes.keys.first else { return }
+        open(b)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.close() }
+    }
+}
+
+struct StashGrid: View {
+    @ObservedObject var model = BarModel.shared
+    static let cell = CGSize(width: 96, height: 88), pad: CGFloat = 12, gap: CGFloat = 4
+
+    /// 정사각형에 가깝게. 예: 2 → 2×1, 3·4 → 2×2, 5·6 → 3×2, 9 → 3×3 (가로 최대 5)
+    static func columns(_ n: Int) -> Int { min(5, max(1, Int(Double(n).squareRoot().rounded(.up)))) }
+    static func size(_ n: Int) -> NSSize {
+        let c = columns(n), r = (max(1, n) + c - 1) / c
+        return NSSize(width: CGFloat(c) * cell.width + CGFloat(c - 1) * gap + pad * 2,
+                      height: CGFloat(r) * cell.height + CGFloat(r - 1) * gap + pad * 2)
+    }
+
+    var body: some View {
+        let n = model.stashItems.count
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.cell.width), spacing: Self.gap), count: Self.columns(n)),
+                  alignment: .leading, spacing: Self.gap) {
+            ForEach(model.stashItems) { StashTile(item: $0) }
+        }
+        .padding(Self.pad)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .glassCard(24)
+        .onChange(of: model.stash) { StashHost.shared.close() }   // 넣고 빼면 격자 크기가 달라진다
+    }
+}
+
+struct StashTile: View {
+    let item: AppItem
+    @ObservedObject var model = BarModel.shared
+    @State private var hover = false
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Image(nsImage: item.icon).resizable().frame(width: 48, height: 48)
+                .scaleEffect(hover ? 1.08 : 1)
+                .overlay(alignment: .topTrailing) {
+                    if let b = item.badge {
+                        Text(b).font(.system(size: 9, weight: .bold)).foregroundColor(.white)
+                            .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15)
+                            .background(Capsule().fill(Color.red)).offset(x: 5, y: -3)
                     }
-                    .frame(width: expanded ? max(d, n * cellW + (n - 1) * 2 + pad * 2) : d, height: d, alignment: .trailing)
-                    .clipShape(Capsule())
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(expanded ? 0.22 : 0)).allowsHitTesting(false))
-                    .contentShape(Capsule())
-                    .alwaysHover { $0 ? show() : scheduleClose() }
-                    .contextMenu { Button("모두 꺼내기") { model.stash = [] } }
-                    .animation(.spring(response: 0.34, dampingFraction: 0.8), value: expanded)
                 }
-                .zIndex(1)
+            Text(item.name).font(.system(size: 11, weight: .medium)).lineLimit(1).padding(.horizontal, 4)
+            WindowDots(count: item.windows.count, front: false, idle: Color.primary.opacity(0.45))
+                .opacity(item.running == nil ? 0 : 1)
         }
-    }
-
-    func show() {
-        closing?.cancel(); closing = nil
-        open = true
-    }
-
-    /// 살짝 벗어났다 돌아와도 닫히지 않게 조금 기다린다. 넣어 둔 앱의 창 미리보기나 메뉴를 쓰는 동안은 열어 둔다.
-    func scheduleClose() {
-        closing?.cancel()
-        let w = DispatchWorkItem {
-            let pv = PreviewController.shared
-            let busy = pv.menuOpen || (pv.isVisible && model.stashItems.contains { $0.path == pv.item?.path })
-            if busy { scheduleClose() } else { open = false; closing = nil }
+        .frame(width: StashGrid.cell.width, height: StashGrid.cell.height)
+        .glassLens(hover, corner: 16)
+        .contentShape(Rectangle())
+        .alwaysHover { hover = $0 }
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: hover)
+        .onTapGesture {
+            let a = StashHost.shared.anchor
+            StashHost.shared.close()
+            model.click(item, anchor: a)   // 창이 여러 개면 칸 위에 창 고르기가 뜬다
         }
-        closing = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
+        .help(item.name)
+        .contextMenu { AppButton(item: item, barFrame: .zero).menu }
     }
 }

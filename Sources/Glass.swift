@@ -314,6 +314,8 @@ final class GlassPanel: NSPanel {
     override func orderFrontRegardless() { super.orderFrontRegardless(); refreshGlass() }
     private var monitors: [Any] = []
     var onClose: (() -> Void)?
+    /// 닫히기 시작할 때(onClose는 닫힘 애니메이션이 끝난 뒤)
+    var onDismiss: (() -> Void)?
     /// 고정 창(알림 고정 등): 바깥 클릭·Esc로 닫히지 않고, 열 때 키 창이 되지 않는다
     var sticky = false
 
@@ -404,6 +406,7 @@ final class GlassPanel: NSPanel {
         guard isVisible, !closing else { return }
         closing = true
         closingSince = Date()
+        onDismiss?()
         if let l = contentView?.layer {
             let a = CABasicAnimation(keyPath: "transform")
             a.fromValue = CATransform3DIdentity
