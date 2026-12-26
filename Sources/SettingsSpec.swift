@@ -154,8 +154,8 @@ enum SettingsSpec {
                         help: "창이 없어도 바에 남길 앱의 .app 경로 목록입니다.", defaultValue: [String](),
                         apply: { BarModel.shared.alwaysShow = Set(($0 as? [String]) ?? []) }, advanced: true, listKind: .apps),
 
-            SettingSpec(key: Keys.stash, type: .stringList, category: "앱 표시", title: "숨김 상자",
-                        help: "앱 줄 맨 오른쪽 접힌 칸에 넣을 앱입니다. 누르면 위로 격자가 열립니다. 바에서 앱을 끌어다 넣고, 우클릭으로 넣고 뺄 수도 있습니다.",
+            SettingSpec(key: Keys.stash, type: .stringList, category: "앱 표시", title: "미디어 상자",
+                        help: "바 오른쪽 미디어 상자에 넣을 앱입니다. 누르면 위로 격자가 열립니다. 바에서 앱을 끌어다 넣고, 우클릭으로 넣고 뺄 수도 있습니다.",
                         defaultValue: [String](), apply: { BarModel.shared.stash = ($0 as? [String]) ?? [] }, listKind: .apps),
 
             // 창 미리보기
@@ -440,7 +440,7 @@ enum ControlChannel {
         case "battery":
             TrayPanelHost.toggle(.battery, fromCLI: true)
         case "stash":
-            // 숨김 상자를 3초 펼쳐 본다(마우스를 쓰지 않는 확인용)
+            // 미디어 상자를 3초 펼쳐 본다(마우스를 쓰지 않는 확인용)
             StashHost.shared.peek()
             reply["stash"] = BarModel.shared.stashItems.map(\.name)
         case "clock":

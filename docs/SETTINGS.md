@@ -34,7 +34,7 @@
 | `appsPerScreen` | bool | false | 보일 앱 · **화면마다 그 화면의 앱만** — 모니터가 여러 대일 때 켜진 앱은 창이 있는 화면의 바에만 보입니다. 실행 안 한 고정 앱은 모든 바에 보입니다. |
 | `pinnedEntries` | stringList | /System/Library/CoreServices/Finder.app | **고정 항목** — 바에 고정한 앱의 .app 경로와 구분선(divider:<uuid>)을 순서대로 적습니다. 보통은 바에서 끌어서 다룹니다. |
 | `alwaysShowApps` | stringList | [] | **항상 보일 앱** — 창이 없어도 바에 남길 앱의 .app 경로 목록입니다. |
-| `stashApps` | stringList | [] | **숨김 상자** — 앱 줄 맨 오른쪽 접힌 칸에 넣을 앱입니다. 누르면 위로 격자가 열립니다. 바에서 앱을 끌어다 넣고, 우클릭으로 넣고 뺄 수도 있습니다. |
+| `stashApps` | stringList | [] | **미디어 상자** — 바 오른쪽 미디어 상자에 넣을 앱입니다. 누르면 위로 격자가 열립니다. 바에서 앱을 끌어다 넣고, 우클릭으로 넣고 뺄 수도 있습니다. |
 
 ## 창 미리보기
 

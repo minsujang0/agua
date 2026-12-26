@@ -58,7 +58,7 @@ final class BarModel: ObservableObject {
     static let shared = BarModel()
 
     @Published var entries: [BarEntry] = []
-    /// 숨김 상자에 넣은 앱(Stash.swift). entries에는 없다.
+    /// 미디어 상자에 넣은 앱(Stash.swift). entries에는 없다.
     @Published var stashItems: [AppItem] = []
     @Published var frontPID: pid_t = 0
     @Published var now = Date()
@@ -77,7 +77,7 @@ final class BarModel: ObservableObject {
     @Published var alwaysShow: Set<String> {
         didSet { UserDefaults.standard.set(Array(alwaysShow), forKey: Keys.alwaysShow); refresh() }
     }
-    /// 숨김 상자에 넣은 앱 경로. 고정 목록에서는 지우지 않아, 꺼내면 원래 자리로 돌아간다.
+    /// 미디어 상자에 넣은 앱 경로. 고정 목록에서는 지우지 않아, 꺼내면 원래 자리로 돌아간다.
     @Published var stash: [String] {
         didSet { UserDefaults.standard.set(stash, forKey: Keys.stash); refresh() }
     }
@@ -227,7 +227,7 @@ final class BarModel: ObservableObject {
                     .map { makeItem($0, pinned: pinned.contains($0)) }
                 for key in pinned {
                     if isDividerKey(key) {
-                        // 구분선 사이 앱이 모두 숨김 상자로 가면 구분선이 겹치므로 하나만 둔다
+                        // 구분선 사이 앱이 모두 미디어 상자로 가면 구분선이 겹치므로 하나만 둔다
                         if !boxed.isEmpty, case .divider? = result.last { continue }
                         result.append(.divider(key)); continue
                     }

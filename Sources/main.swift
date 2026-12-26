@@ -126,7 +126,7 @@ struct AppButton: View {
         Divider()
         Button(item.pinned ? "작업 표시줄에서 고정 해제" : "작업 표시줄에 고정") { model.togglePin(item.path) }
         Button(item.pinned ? "오른쪽에 구분선 추가" : "고정하고 오른쪽에 구분선 추가") { model.addDivider(after: item.path) }
-        Button(model.stash.contains(item.path) ? "숨김 상자에서 꺼내기" : "숨김 상자에 넣기") { model.toggleStash(item.path) }
+        Button(model.stash.contains(item.path) ? "미디어 상자에서 꺼내기" : "미디어 상자에 넣기") { model.toggleStash(item.path) }
         if !item.pinned && model.hideEmptyApps {
             Toggle("창이 없어도 항상 표시", isOn: Binding(
                 get: { model.alwaysShow.contains(item.path) },
@@ -284,7 +284,7 @@ struct BarView: View {
             }
             .onEnded { _ in
                 if let k = dragKey, StashHost.shared.dropBar != nil {
-                    if !model.stash.contains(k) { model.stash.append(k) }   // 숨김 상자에 놓았다
+                    if !model.stash.contains(k) { model.stash.append(k) }   // 미디어 상자에 놓았다
                 } else if let k = dragKey {
                     let t = dropTarget
                     // 제자리면 아무것도 안 함
@@ -382,13 +382,11 @@ struct BarView: View {
                         .allowsHitTesting(false)
                 }
             }
-            // 비어 있을 때는 앱을 끄는 동안만 놓을 자리로 나타난다
-            if !model.stashItems.isEmpty || (dragKey.map { !isDividerKey($0) } ?? false) {
-                // 알약 끝 곡률과 나란하게 오른쪽 여백을 위아래와 같은 4pt로 맞춘다
-                StashBox(barFrame: barFrame)
-                    .padding(.leading, 6)
-                    .padding(.trailing, model.pillTheme ? -(BarLook.lensW - BarLook.cellW) / 2 : 0)
-            }
+    }
+
+    /// 미디어 상자(Stash.swift). 비어 있을 때는 앱을 끄는 동안만 놓을 자리로 나타난다.
+    @ViewBuilder var mediaBox: some View {
+        if !model.stashItems.isEmpty || (dragKey.map { !isDividerKey($0) } ?? false) { StashBox(barFrame: barFrame) }
     }
 
     @ViewBuilder var tray: some View {
@@ -399,7 +397,7 @@ struct BarView: View {
                 }
                 .buttonStyle(.borderless).foregroundColor(.yellow).font(.system(size: 11))
             }
-            if !model.pillTheme { LiveChips() }   // 알약 테마는 트레이 알약 밖 따로 된 칩(pillBody)
+            if !model.pillTheme { LiveChips(); mediaBox }   // 알약 테마는 트레이 알약 밖 따로 된 칩(pillBody)
             NowPlayingTray()
             if let b = model.battery {
                 HStack(spacing: 3) {
@@ -460,7 +458,7 @@ struct BarView: View {
             apps.padding(.leading, 2)
         }
         // 칩(회의·진행·결정)은 트레이 알약 왼쪽에 따로 뜬 유리 캡슐이다. 트레이 안에 넣으면 칩이 늘 때 재생 정보가 밀려 줄어든다.
-        let right = HStack(spacing: 8) { LiveChips(standalone: true); trayPill }
+        let right = HStack(spacing: 8) { LiveChips(standalone: true); mediaBox; trayPill }
             .environment(\.trayRoomy, roomy)
             .environment(\.barTight, tight)
             .measureWidth { rightW = $0; judgeRoom() }

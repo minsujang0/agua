@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-// MARK: - 숨김 상자
-// 앱 알약 안 맨 오른쪽에 움푹 들어간 칸. 평소엔 ⋯만 보이고, 누르면 바 위로 격자가 열려 넣어 둔 앱이 보인다.
-// 넣은 앱은 앱 줄에서 빠진다. 접힌 상태에서는 어떤 앱이 들었는지 드러내지 않는다.
+// MARK: - 미디어 상자
+// 바 오른쪽, 알림·회의 칩과 음악·시계 알약 사이에 뜬 네모난 유리 버튼. 누르면 바 위로 격자가 열려 넣어 둔 앱이 보인다.
+// 넣은 앱은 앱 줄에서 빠진다.
 // 예: 앱 2개면 2×1, 4개면 2×2, 9개면 3×3 격자.
 
 struct StashBox: View {
@@ -14,17 +14,22 @@ struct StashBox: View {
     @State private var hover = false
 
     var pill: Bool { model.pillTheme }
-    var w: CGFloat { pill ? (40 * BarLook.k).rounded() : 34 }
-    var h: CGFloat { pill ? BarLook.lensH : 38 }
+    /// 옆 칩(알림·회의)과 같은 높이. 둥근 알약인 칩들과 구분되게 모서리만 둥근 네모로 둔다.
+    var h: CGFloat { pill ? (BarView.pillHeight * 0.78).rounded() : 32 }
+    var w: CGFloat { (h * 1.18).rounded() }
     func anchor(_ f: CGRect) -> CGRect { CGRect(x: barFrame.minX + f.minX, y: barFrame.maxY, width: f.width, height: 0) }
 
     var body: some View {
         let drop = host.dropBar == barFrame.minX   // 앱을 끌어 이 칸 위에 올렸다
         let on = drop || host.openBar == barFrame.minX
         ZStack {
-            Capsule().fill(on ? Color.black.opacity(0.4) : hover ? Color.white.opacity(0.12) : Color.black.opacity(0.26))
-            Capsule().strokeBorder(drop ? Color.accentColor : Color.white.opacity(on ? 0.25 : 0.12), lineWidth: drop ? 2 : 1)
-            Image(systemName: drop ? "plus" : "ellipsis").font(.system(size: 15, weight: .semibold)).opacity(on ? 1 : 0.8)
+            let shape = RoundedRectangle(cornerRadius: h * 0.32, style: .continuous)
+            if pill { GlassSurface(corner: h * 0.32) }
+            shape.fill(Color.white.opacity(on ? 0.24 : hover ? 0.12 : pill ? 0 : 0.09))
+            shape.strokeBorder(drop ? Color.accentColor : Color.white.opacity(on ? 0.3 : 0.1), lineWidth: drop ? 2 : 1)
+            Image(systemName: drop ? "plus" : "play.square.stack.fill")
+                .font(.system(size: h * 0.46, weight: .semibold))
+                .foregroundStyle(.white.opacity(on || hover ? 1 : 0.88))
         }
         .frame(width: w, height: h)
         .background(GeometryReader { g in
@@ -33,10 +38,10 @@ struct StashBox: View {
                 .onChange(of: g.frame(in: .global)) { _, f in frame = f; host.boxes[barFrame.minX] = anchor(f) }
                 .onDisappear { host.boxes[barFrame.minX] = nil }
         })
-        .contentShape(Capsule())
+        .contentShape(Rectangle())
         .alwaysHover { hover = $0 }
         .onTapGesture { host.toggle(barFrame.minX) }
-        .help("숨김 상자")
+        .help("미디어 상자")
         .contextMenu { Button("모두 꺼내기") { model.stash = [] } }
         .scaleEffect(drop ? 1.1 : 1)
         .animation(.easeOut(duration: 0.15), value: on)
