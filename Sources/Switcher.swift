@@ -286,7 +286,7 @@ final class WindowSwitcher {
         let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
         var refs: [CGWindowID: (WindowRef, AppItem)] = [:]
         var windowless: [AppItem] = []
-        for case .app(let item) in BarModel.shared.entries {
+        for item in BarModel.shared.appItems {
             guard let app = item.running, app.processIdentifier != me, !excluded.contains(item.path) else { continue }
             if sameApp && app.processIdentifier != frontPID { continue }
             if item.windows.isEmpty { windowless.append(item) }

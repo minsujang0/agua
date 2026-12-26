@@ -121,7 +121,7 @@ final class PreviewController: ObservableObject {
     private var lastClosed: (path: String, at: Date)?
     /// 바에서 드래그 중이거나 우클릭 메뉴가 열려 있으면 미리보기를 띄우지 않는다
     var suspended = false
-    private var menuOpen = false
+    private(set) var menuOpen = false
     private var peekPanel: NSPanel?
     private var dimPanel: NSPanel?
     private var peekTask: Task<Void, Never>?

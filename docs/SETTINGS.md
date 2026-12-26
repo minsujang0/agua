@@ -19,6 +19,7 @@
 | `notifApps` | stringList | [] | 칩 · **모아 볼 앱** — 비워 두면 모든 앱의 알림을 모읍니다. |
 | `notifSummarize` | bool | true | 칩 · **알림 AI 요약** — 안 읽은 알림을 채널별로 로컬 codex CLI에 보내 한두 문장 요약과 '직접 손대야 할 메시지 수'를 받습니다. 칩의 주황 배지와 패널 맨 앞 카드에 나옵니다. 알림 본문이 codex(ChatGPT 계정)로 나갑니다. |
 | `notifOpenViaNC` | bool | true | 칩 · **알림 센터의 원래 알림으로 열기** — 알림을 누르면 알림 센터에 남아 있는 원래 알림을 대신 눌러, 앱이 원래 가던 곳(채팅방·스레드)으로 엽니다. 알림 센터에서 지워진 알림은 딥링크로 엽니다. |
+| `notifSyncNC` | bool | true | 칩 · **알림 센터와 읽음 맞추기** — Agua에서 치우거나 읽음으로 한 알림(원래 앱에서 그 대화를 봐서 읽음이 된 것 포함)을 macOS 알림 센터에서도 닫습니다. |
 | `notifSummaryModel` | string | gpt-6.2-sol | 칩 · **요약 모델** — codex exec -m 에 넘길 모델입니다. reasoning은 low로 고정합니다. 비우면 gpt-6.2-sol. |
 | `chipAgentStatus` | bool | true | 칩 · **에이전트 진행·결정 칩** — 에이전트가 aguactl status로 보낸 진행 상황과 aguactl ask로 보낸 결정 요청을 트레이에 칩으로 띄웁니다. 누르면 결정함이 열립니다. |
 | `chipMeeting` | bool | true | 칩 · **회의 카운트다운** — 화상 회의 링크나 참석자가 있는 일정이 곧 시작하면 트레이에 남은 시간을 띄우고, 회의 중에는 결정 요청 알림을 모아 뒀다가 끝나면 알립니다. 캘린더 권한이 필요합니다. |
@@ -33,6 +34,7 @@
 | `appsPerScreen` | bool | false | 보일 앱 · **화면마다 그 화면의 앱만** — 모니터가 여러 대일 때 켜진 앱은 창이 있는 화면의 바에만 보입니다. 실행 안 한 고정 앱은 모든 바에 보입니다. |
 | `pinnedEntries` | stringList | /System/Library/CoreServices/Finder.app | **고정 항목** — 바에 고정한 앱의 .app 경로와 구분선(divider:<uuid>)을 순서대로 적습니다. 보통은 바에서 끌어서 다룹니다. |
 | `alwaysShowApps` | stringList | [] | **항상 보일 앱** — 창이 없어도 바에 남길 앱의 .app 경로 목록입니다. |
+| `stashApps` | stringList | [] | **숨김 상자** — 바 맨 오른쪽 접힌 상자에 넣을 앱입니다. 마우스를 올리면 펼쳐집니다. 바에서 앱을 우클릭해 넣고 뺄 수도 있습니다. |
 
 ## 창 미리보기
 

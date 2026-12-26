@@ -126,6 +126,7 @@ struct AppButton: View {
         Divider()
         Button(item.pinned ? "작업 표시줄에서 고정 해제" : "작업 표시줄에 고정") { model.togglePin(item.path) }
         Button(item.pinned ? "오른쪽에 구분선 추가" : "고정하고 오른쪽에 구분선 추가") { model.addDivider(after: item.path) }
+        Button(model.stash.contains(item.path) ? "숨김 상자에서 꺼내기" : "숨김 상자에 넣기") { model.toggleStash(item.path) }
         if !item.pinned && model.hideEmptyApps {
             Toggle("창이 없어도 항상 표시", isOn: Binding(
                 get: { model.alwaysShow.contains(item.path) },
@@ -405,6 +406,7 @@ struct BarView: View {
             .onTapGesture { TrayPanelHost.toggle(.clock) }
             // Windows의 '바탕 화면 보기'(알약 테마에서는 가장자리에 선이 덩그러니 남아 뺀다)
             if !model.pillTheme {
+            StashBox(barFrame: barFrame)
             Rectangle().fill(Color.white.opacity(0.0001)).frame(width: 8, height: 40)
                 .overlay(alignment: .leading) { Rectangle().fill(Color.white.opacity(0.2)).frame(width: 1, height: 24) }
                 .onTapGesture { NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.forEach { $0.hide() } }
@@ -445,7 +447,7 @@ struct BarView: View {
             apps.padding(.leading, 2)
         }
         // 칩(회의·진행·결정)은 트레이 알약 왼쪽에 따로 뜬 유리 캡슐이다. 트레이 안에 넣으면 칩이 늘 때 재생 정보가 밀려 줄어든다.
-        let right = HStack(spacing: 8) { LiveChips(standalone: true); trayPill }
+        let right = HStack(spacing: 8) { LiveChips(standalone: true); trayPill; StashBox(barFrame: barFrame) }
             .environment(\.trayRoomy, roomy)
             .environment(\.barTight, tight)
             .measureWidth { rightW = $0; judgeRoom() }

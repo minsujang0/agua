@@ -274,7 +274,7 @@ case "ncprobe":
     var body: [String: Any] = ["op": "ncprobe"]; if args.count >= 2 { body["value"] = args[1] }
     guard var r = control(body) else { die("Agua가 응답하지 않습니다") }
     r.removeValue(forKey: "ok"); printJSON(r)
-case "start", "switcher", "media", "battery", "clock", "agents", "preview", "settings", "ping":
+case "start", "switcher", "media", "battery", "clock", "stash", "agents", "preview", "settings", "ping":
     var body: [String: Any] = ["op": cmd]
     if ["start", "switcher", "settings", "preview"].contains(cmd), args.count >= 2 { body["value"] = args[1...].joined(separator: " ") }
     guard let r = control(body) else { die("Agua가 응답하지 않습니다(실행 중인지 확인)") }

@@ -199,7 +199,7 @@ final class ActionsStartProvider: StartProvider {
 
     func search(_ q: String) -> [StartResult] {
         var out: [StartResult] = []
-        for case .app(let item) in BarModel.shared.entries {
+        for item in BarModel.shared.appItems {
             for a in WidgetHost.shared.actions(for: item) {
                 let hay = a.title + " " + item.name
                 guard let s = matchScore(a.title, q) ?? matchScore(hay, q).map({ $0 - 50 }) else { continue }

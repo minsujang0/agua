@@ -42,6 +42,7 @@ enum Keys {
     static let legacyPinned = "pinnedPaths"
     static let hideEmptyApps = "hideAppsWithoutWindows"
     static let alwaysShow = "alwaysShowApps"
+    static let stash = "stashApps"
     static let thumbnails = "thumbnailsEnabled"
     static let hoverDelay = "hoverDelay"
     static let centered = "centeredLayout"
@@ -57,6 +58,10 @@ final class BarModel: ObservableObject {
     static let shared = BarModel()
 
     @Published var entries: [BarEntry] = []
+    /// 숨김 상자에 넣은 앱(Stash.swift). entries에는 없다.
+    @Published var stashItems: [AppItem] = []
+    /// 마우스 없이 상자를 잠깐 펼쳐 본다(aguactl stash)
+    @Published var stashPeek = false
     @Published var frontPID: pid_t = 0
     @Published var now = Date()
     @Published var battery: (percent: Int, charging: Bool)?
@@ -73,6 +78,13 @@ final class BarModel: ObservableObject {
     /// 예외: 창이 없어도 항상 보일 앱 경로
     @Published var alwaysShow: Set<String> {
         didSet { UserDefaults.standard.set(Array(alwaysShow), forKey: Keys.alwaysShow); refresh() }
+    }
+    /// 숨김 상자에 넣은 앱 경로. 고정 목록에서는 지우지 않아, 꺼내면 원래 자리로 돌아간다.
+    @Published var stash: [String] {
+        didSet { UserDefaults.standard.set(stash, forKey: Keys.stash); refresh() }
+    }
+    func toggleStash(_ path: String) {
+        if stash.contains(path) { stash.removeAll { $0 == path } } else { stash.append(path) }
     }
     @Published var thumbnailsEnabled: Bool {
         didSet { UserDefaults.standard.set(thumbnailsEnabled, forKey: Keys.thumbnails) }
@@ -132,6 +144,7 @@ final class BarModel: ObservableObject {
             ?? ["/System/Library/CoreServices/Finder.app"]
         hideEmptyApps = d.object(forKey: Keys.hideEmptyApps) as? Bool ?? true
         alwaysShow = Set(d.stringArray(forKey: Keys.alwaysShow) ?? [])
+        stash = d.stringArray(forKey: Keys.stash) ?? []
         thumbnailsEnabled = d.object(forKey: Keys.thumbnails) as? Bool ?? true
         hoverDelay = d.object(forKey: Keys.hoverDelay) as? Double ?? 0.35
         centered = d.bool(forKey: Keys.centered)
@@ -151,7 +164,7 @@ final class BarModel: ObservableObject {
     }
 
     var appItems: [AppItem] {
-        entries.compactMap { if case .app(let a) = $0 { return a } else { return nil } }
+        entries.compactMap { if case .app(let a) = $0 { return a } else { return nil } } + stashItems
     }
 
     func icon(for path: String) -> NSImage {
@@ -182,6 +195,7 @@ final class BarModel: ObservableObject {
         let pinned = pinnedEntries
         let hideEmpty = hideEmptyApps
         let exceptions = alwaysShow
+        let stashed = stash
 
         work.async { [weak self] in
             guard let self else { return }
@@ -211,8 +225,14 @@ final class BarModel: ObservableObject {
                     return AppItem(path: path, name: name, icon: self.icon(for: path), running: app, pinned: pinned,
                                    badge: badges[path], windows: apps.flatMap { winCache[$0.processIdentifier] ?? [] })
                 }
+                let boxed = stashed.filter { FileManager.default.fileExists(atPath: $0) && seen.insert($0).inserted }
+                    .map { makeItem($0, pinned: pinned.contains($0)) }
                 for key in pinned {
-                    if isDividerKey(key) { result.append(.divider(key)); continue }
+                    if isDividerKey(key) {
+                        // 구분선 사이 앱이 모두 숨김 상자로 가면 구분선이 겹치므로 하나만 둔다
+                        if !boxed.isEmpty, case .divider? = result.last { continue }
+                        result.append(.divider(key)); continue
+                    }
                     guard FileManager.default.fileExists(atPath: key), seen.insert(key).inserted else { continue }
                     result.append(.app(makeItem(key, pinned: true)))
                 }
@@ -229,6 +249,8 @@ final class BarModel: ObservableObject {
                 for case .app(let a) in result { known[a.path] = a.name }
                 self.knownApps = known
                 self.entries = result
+                self.stashItems = boxed
+                for a in boxed { self.knownApps[a.path] = a.name }
                 PreviewController.shared.sync(with: self.appItems)
                 self.refreshing = false
                 if self.refreshPending { self.refreshPending = false; self.refresh() }

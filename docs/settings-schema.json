@@ -144,6 +144,17 @@
       "type" : "stringList"
     },
     {
+      "category" : "앱 표시",
+      "default" : [
+
+      ],
+      "help" : "바 맨 오른쪽 접힌 상자에 넣을 앱입니다. 마우스를 올리면 펼쳐집니다. 바에서 앱을 우클릭해 넣고 뺄 수도 있습니다.",
+      "key" : "stashApps",
+      "live" : "apply",
+      "title" : "숨김 상자",
+      "type" : "stringList"
+    },
+    {
       "category" : "창 미리보기",
       "default" : true,
       "help" : "바 아이콘에 마우스를 올리면 그 앱의 창 썸네일을 보여 줍니다. 화면 기록 권한이 필요합니다.",
@@ -208,6 +219,15 @@
       "key" : "notifOpenViaNC",
       "live" : "userDefaults",
       "title" : "알림 센터의 원래 알림으로 열기",
+      "type" : "bool"
+    },
+    {
+      "category" : "바",
+      "default" : true,
+      "help" : "Agua에서 치우거나 읽음으로 한 알림(원래 앱에서 그 대화를 봐서 읽음이 된 것 포함)을 macOS 알림 센터에서도 닫습니다.",
+      "key" : "notifSyncNC",
+      "live" : "userDefaults",
+      "title" : "알림 센터와 읽음 맞추기",
       "type" : "bool"
     },
     {
