@@ -264,6 +264,7 @@ final class BarModel: ObservableObject {
                 self.tuckedItems = folded
                 for a in boxed + folded { self.knownApps[a.path] = a.name }
                 PreviewController.shared.sync(with: self.appItems)
+                WindowFitter.shared.sweep(winCache.values.flatMap { $0 })
                 self.refreshing = false
                 if self.refreshPending { self.refreshPending = false; self.refresh() }
             }

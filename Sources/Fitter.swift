@@ -12,6 +12,8 @@ final class WindowFitter {
     private var observers: [pid_t: AXObserver] = [:]
     private var pending: [CFHashCode: DispatchWorkItem] = [:]
     private var started = false
+    /// 바를 덮은 채로 이미 한 번 맞춰 본 창과 그때의 틀. 줄지 않는 창을 계속 건드리지 않게 한다.
+    private var swept: [CGWindowID: CGRect] = [:]
 
     var barHeight: CGFloat { AppDelegate.barHeight }
 
@@ -46,9 +48,34 @@ final class WindowFitter {
         }
     }
 
-    private func attach(_ app: NSRunningApplication) {
+    /// 알림을 놓친 창을 잡는 안전망. BarModel이 창 목록을 새로 읽을 때마다(1.5초) 부른다.
+    /// 예: 로그인 때 Agua와 같은 순간에 켜진 앱은 알림 등록이 실패해, 최대화해도 창이 바를 덮은 채 남았다(2026-12-27).
+    func sweep(_ windows: [WindowRef]) {
+        guard started, BarModel.shared.fitWindows else { return }
+        var over: [CGWindowID: CGRect] = [:]
+        for w in windows where !w.minimized && w.windowID != 0 {
+            guard let (_, barTop) = barLine(for: w.frame), w.frame.maxY > barTop + 0.5, w.frame.minY < barTop else { continue }
+            over[w.windowID] = w.frame
+            if swept[w.windowID] != w.frame { schedule(w.element) }
+        }
+        swept = over   // 바에서 벗어난 창은 잊어서, 다시 최대화하면 또 맞춘다
+    }
+
+    /// 이 창(AX 좌표)이 있는 화면의 위 끝과 바 윗선
+    private func barLine(for f: CGRect) -> (screenTop: CGFloat, barTop: CGFloat)? {
+        // AX 좌표는 주 화면 좌상단 기준(아래로 +). 화면 프레임을 같은 좌표로 바꾼다.
+        guard let ph = NSScreen.screens.first?.frame.height else { return nil }
+        guard let screen = NSScreen.screens.first(where: { s in
+            let top = ph - s.frame.maxY
+            return f.midX >= s.frame.minX && f.midX < s.frame.maxX && f.midY >= top && f.midY < top + s.frame.height
+        }) else { return nil }
+        let top = ph - screen.frame.maxY
+        return (top, top + screen.frame.height - barHeight)
+    }
+
+    private func attach(_ app: NSRunningApplication, tries: Int = 10) {
         let pid = app.processIdentifier
-        guard observers[pid] == nil, pid != ProcessInfo.processInfo.processIdentifier else { return }
+        guard !app.isTerminated, observers[pid] == nil, pid != ProcessInfo.processInfo.processIdentifier else { return }
         var obs: AXObserver?
         let cb: AXObserverCallback = { _, element, _, refcon in
             guard let refcon else { return }
@@ -59,7 +86,12 @@ final class WindowFitter {
         let me = Unmanaged.passUnretained(self).toOpaque()
         for n in [kAXWindowCreatedNotification, kAXWindowMovedNotification, kAXWindowResizedNotification,
                   kAXWindowDeminiaturizedNotification] {
-            AXObserverAddNotification(obs, ax, n as CFString, me)
+            let e = AXObserverAddNotification(obs, ax, n as CFString, me)
+            if e == .cannotComplete || e == .failure || e == .invalidUIElement {
+                // 막 켜지는 중이라 앱이 아직 답하지 못한다. 등록된 것으로 치지 말고 잠시 뒤 다시 건다.
+                if tries > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.attach(app, tries: tries - 1) } }
+                return
+            }
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
         observers[pid] = obs
@@ -91,17 +123,7 @@ final class WindowFitter {
         if (BarModel.attr(w, kAXMinimizedAttribute) as Bool?) == true { return }
         if (BarModel.attr(w, "AXFullScreen") as Bool?) == true { return }
         guard let pos = point(w), let size = size(w), size.height > 0,
-              let primary = NSScreen.screens.first else { return }
-
-        // AX 좌표는 주 화면 좌상단 기준(아래로 +). 화면 프레임을 같은 좌표로 바꾼다.
-        let ph = primary.frame.height
-        let center = CGPoint(x: pos.x + size.width / 2, y: pos.y + size.height / 2)
-        guard let screen = NSScreen.screens.first(where: { s in
-            let top = ph - s.frame.maxY
-            return center.x >= s.frame.minX && center.x < s.frame.maxX && center.y >= top && center.y < top + s.frame.height
-        }) else { return }
-        let screenTop = ph - screen.frame.maxY
-        let barTop = screenTop + screen.frame.height - barHeight
+              let (screenTop, barTop) = barLine(for: CGRect(origin: pos, size: size)) else { return }
 
         let bottom = pos.y + size.height
         guard bottom > barTop + 0.5, pos.y < barTop else { return }   // 바와 안 겹치면 그대로
